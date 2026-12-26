@@ -1,0 +1,23 @@
+{
+  "model": "Ubisoft/ubisoft-laforge-chord",
+  "weights": "chord_v1.safetensors",
+  "checkpoint_revision": "2b61fc12f316b4692c2a79651e03340427450735",
+  "sd_config_revision": "4e63672c03103b6c636b8fb4119ba982469b2955",
+  "cuda_device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "torch": "2.11.0+cu128",
+  "peak_allocated_mib": 7121.6,
+  "peak_reserved_mib": 7312.0,
+  "initialization_s": 10.597,
+  "forward_s": 5.909,
+  "inference_size": [
+    1024,
+    1024
+  ],
+  "output_maps": [
+    "basecolor",
+    "normal",
+    "roughness",
+    "metalness"
+  ],
+  "allocator_limit": 0.93
+}

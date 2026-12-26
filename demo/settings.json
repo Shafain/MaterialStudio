@@ -1,0 +1,29 @@
+{
+  "project": "Verde marble",
+  "input_sha256": "8263cc79da20292df93232d0507720aadb55262cf9286afdb64ea06f2a0b9933",
+  "shape": "sphere",
+  "angle": -31,
+  "material": {
+    "roughness": 0.18,
+    "metalness": 0.0,
+    "normal_strength": 0.41,
+    "color_gain": 1.03,
+    "height": 0.06,
+    "coat_weight": 0.4,
+    "coat_roughness": 0.18
+  },
+  "request": "",
+  "preset": "Polished marble",
+  "locked": {},
+  "roughness_mode": "detail",
+  "metalness_mode": "uniform",
+  "maps": {
+    "pixels": [
+      1024,
+      1024
+    ],
+    "roughness_mean": 0.18000000715255737,
+    "metalness_mean": 0.0
+  },
+  "origin_job": ""
+}

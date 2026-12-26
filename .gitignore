@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.gpu.lock
+*.pyc
+*.log
+*.blend1
+runs/
+evaluation/
+data/
+.training/
+.ruff_cache/
+*.tmp

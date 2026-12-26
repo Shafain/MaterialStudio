@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' qrc:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
+<title>Material Studio</title>
+<link rel="stylesheet" href="studio.css">
+<script defer src="qrc:///qtwebchannel/qwebchannel.js"></script>
+<script defer src="preview.js"></script>
+<script defer src="studio.js"></script>
+</head>
+<body>
+<div id="studio-x" aria-label="Material Studio">
+<header>
+ <div class="logo h"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m16 1 15 8-15 8L1 9Z" fill="currentColor"/><path d="m2 15 14 7.6L30 15M2 21l14 7.6L30 21" stroke="currentColor" stroke-width="3" stroke-linejoin="round" opacity=".75"/></svg>Material Studio</div>
+ <nav aria-label="Main sections">
+  <button data-to="projects"><i data-i="folder"></i>Projects</button>
+  <button data-to="edit" aria-pressed="true"><i data-i="tune"></i>Editor</button>
+  <button data-to="presets"><i data-i="tiles"></i>Presets</button>
+  <button data-to="lab"><i data-i="flask"></i>Lab</button>
+ </nav>
+ <span class="demo">Local workspace</span>
+</header>
+<div data-screen="edit" id="sx-editor">
+ <div class="title bt">
+  <div class="crumb h"><span class="muted">Project</span><i data-i="next"></i><b id="sx-name">Verde marble</b></div>
+  <div class="undo h"><button class="flat" id="sx-undo" aria-label="Undo" data-tooltip="Undo"><i data-i="undo"></i></button><button class="flat" id="sx-redo" aria-label="Redo" data-tooltip="Redo"><i data-i="redo"></i></button></div><span class="line"></span>
+  <button class="strong" data-to="export"><i data-i="out"></i>Export</button>
+ </div>
+ <div class="columns">
+  <aside class="inputs pane">
+   <div class="group">
+    <div class="bt wrap"><h4>Texture</h4><button data-upload class="small"><i data-i="up"></i>Upload</button></div>
+    
+    <div class="file"><canvas id="sx-src" width="384" height="384" aria-label="Original texture"></canvas></div>
+    <div class="muted" id="sx-filelabel">marble.png</div>
+   </div>
+   <div class="group">
+    <h4>Material preset</h4>
+    <button data-to="presets" class="pick full"><span id="sx-preset">Polished marble</span><i data-i="next"></i></button>
+   </div>
+   <div class="group">
+    <div class="bt inputhead"><label for="sx-prompt"><strong>AI prompt</strong></label><span class="muted">Optional</span></div>
+    <textarea class="prompt" id="sx-prompt" maxlength="800" rows="4" placeholder="Describe a finish">Make it softer and more matte. Keep the fine veins visible.</textarea>
+    <select id="sx-method" class="full gap" aria-label="AI workflow"><option value="B2">Full visual review</option><option value="B1">Qwen single pass</option><option value="LORA">Local adapter</option></select>
+    <button class="subtle gap full" id="sx-suggest"><i data-i="spark"></i>Suggest with AI</button>
+   </div>
+  </aside>
+  <section class="viewer" aria-label="Material preview">
+   <div class="lightbox">
+    <div id="sx-comparison" class="topbar bt">
+     <div class="seg" aria-label="Comparison"><button data-view="original">Original</button><button data-view="split">Split</button><button data-view="edited" aria-pressed="true">Edited</button></div>
+     <select id="sx-shape" aria-label="Preview geometry"><option>Sphere</option><option>Plane</option><option>Cube</option></select>
+    </div>
+    <div id="sx-mapbar" class="topbar bt" hidden><h4 id="sx-mapname"></h4><button class="small" id="sx-back">3D preview</button></div>
+    <div class="surface"><canvas id="sx-sphere" width="688" height="510" aria-label="Shaded material"></canvas></div>
+    <label class="lamp center" id="sx-lamp"><i data-i="sun"></i>Light<input type="range" id="sx-light" min="-120" max="120" value="-31" aria-label="Studio light angle"><output id="sx-deg" for="sx-light">−31°</output></label>
+   </div>
+   <div class="strip" id="sx-tray"><div class="bt"><h4>Texture maps</h4><button class="flat" id="sx-collapse" aria-expanded="true" aria-controls="sx-maps">Hide</button></div><div class="maps" id="sx-maps"></div><div class="bt gap" id="sx-mapinfo"><span class="muted" id="sx-origin"></span><button class="small" id="sx-extract">Generate maps</button></div></div>
+  </section>
+  <aside class="pane tools">
+   <div class="switch"><button data-pane="props" aria-pressed="true">Properties</button><button data-pane="history">History</button></div>
+   <div id="sx-props">
+    <div class="bt"><span class="micro">Surface</span><span class="muted">Lock</span></div>
+    <div id="sx-core"></div>
+    <details id="sx-more"><summary>Advanced<i data-i="down"></i></summary><div id="sx-extra"></div>
+     <label>Roughness map<select id="sx-rough" class="full gap"><option value="detail">Preserve detail</option><option value="uniform">Uniform</option></select></label>
+     <label class="block">Metalness map<select id="sx-metal" class="full gap"><option value="mask">Preserve detail</option><option value="uniform">Uniform</option><option value="custom">Custom mask</option></select></label>
+     <button class="full gap" id="sx-mask">Load metal mask</button><div class="muted" id="sx-masknote"></div>
+</details>
+    <button id="sx-restore" class="full">Restore preset</button>
+   </div>
+   <div id="sx-history" hidden><div class="micro">Edit history</div><div class="gap" id="sx-changes"></div></div>
+  </aside>
+ </div>
+</div>
+<section class="screen" data-screen="projects" hidden>
+ <div class="bt heading"><h2>Projects</h2><button data-upload class="strong"><i data-i="up"></i>New from texture</button></div>
+ <div class="grid" id="sx-projects"></div>
+</section>
+<section class="screen" data-screen="presets" hidden>
+ <div class="bt heading"><div><h2>Material presets</h2><div class="muted" id="sx-applyto"></div></div><button data-to="edit">Back to editor</button></div>
+ <div class="grid" id="sx-presets"></div>
+</section>
+
+<section class="screen" data-screen="lab" hidden>
+ <div class="bt heading"><div><h2>Lab</h2><div id="sx-labname" class="muted"></div></div><button data-to="edit">Back to editor</button></div>
+ <div class="boxes">
+  <div class="box">
+    <h3>Training examples</h3><div id="sx-example" class="muted"></div>
+    <table><thead><tr><th>Property</th><th id="sx-baseline">Preset</th><th>Current</th></tr></thead><tbody id="sx-diff"></tbody></table>
+    <label for="sx-caption">Instruction for this result</label>
+    <textarea id="sx-caption" class="prompt gap" rows="2" maxlength="800" placeholder="Describe the approved material"></textarea>
+    <button id="sx-approve" class="strong full gap">Save approved example</button>
+    <div class="bt wrap gap"><span id="sx-count" class="muted"></span><button data-open="dataset" class="small">Dataset</button></div>
+    <details><summary>Local fine-tuning <i data-i="down"></i></summary>
+     <div class="muted">Qwen3.5 2B · LoRA · Text to parameters</div>
+     <div class="muted" id="sx-trainingstatus"></div>
+     <div class="gap"><label for="sx-adapter">Active adapter</label><select id="sx-adapter" class="full gap"></select></div>
+     <div class="h gap wrap"><button id="sx-train">Train adapter</button><button data-open="training" class="small">Training folder</button></div>
+     <div id="sx-curve"></div>
+    </details>
+  </div>
+  <div class="box">
+    <div class="bt wrap"><h3>Evaluation</h3><button id="sx-tokens" data-open="tokens" class="small">Token report</button></div>
+    <div class="muted" id="sx-total"></div>
+    <select class="full gap" id="sx-runs" aria-label="Recorded run"></select>
+    <div id="sx-metrics"></div>
+    <div class="h wrap gap"><button data-open="metrics" class="small">Run details</button><button data-open="result" class="small">Output folder</button><button data-open="scene" class="small">Open in Blender</button></div>
+    <div id="sx-rules"></div>
+    <details><summary>Study <i data-i="down"></i></summary>
+     <div class="muted">8 held-out textures · 3 methods · 2 repetitions. New CHORD inference for each run. This can take over an hour.</div>
+     <div class="h wrap gap"><button id="sx-bench" class="small">Start 48-run study</button><button class="small" data-open="study">Study files</button></div>
+     <div id="sx-study"></div>
+    </details>
+  </div>
+ </div>
+</section>
+<section class="screen" data-screen="export" hidden>
+ <div class="bt heading"><h2>Export material</h2><button data-to="edit">Back to editor</button></div>
+ <div class="boxes">
+  <div class="box"><h3>Output</h3><div class="muted" id="sx-exportname"></div>
+   <label class="option"><input type="checkbox" data-package="Blender project" checked>Editable Blender project</label>
+   <label class="option"><input type="checkbox" data-package="PBR maps" checked>Five PBR texture maps</label>
+   <label class="option"><input type="checkbox" data-package="Settings" checked>Material settings</label>
+   <div class="bt wrap gap"><label for="sx-size">Resolution</label><select id="sx-size"><option>1K</option><option>2K</option></select></div>
+  </div>
+  <div class="box"><h3>Project files</h3><div id="sx-files"></div><button class="strong full gap" id="sx-build">Generate export</button>
+    <div id="sx-recent" class="h wrap gap"><button class="small" data-open="scene">Open in Blender</button><button class="small" data-open="result">Last export</button></div>
+    <button id="sx-sample" class="small gap" data-open="sample" hidden>Open marble demo in Blender</button>
+    <div class="muted gap">CHORD estimates maps at 1K. The 2K option resamples maps while preserving the source aspect ratio.</div></div>
+ </div>
+</section>
+
+<footer class="bt"><span id="sx-status" role="status" aria-live="polite">Loading project…</span><span class="muted" id="sx-runtime"></span></footer>
+</div>
+<dialog id="sx-wait"><div class="h"><span class="spin"></span><h3 id="sx-busy">Working</h3></div><div class="muted gap" id="sx-elapsed"></div><div class="muted gap">The local GPU processes one stage at a time.</div></dialog>
+<dialog id="sx-alert"><h3 id="sx-alerttitle">Material Studio</h3><div id="sx-error" class="gap"></div><div class="end gap"><button id="sx-no">Cancel</button><button id="sx-ok" class="strong">OK</button></div></dialog>
+<dialog id="sx-result"><div class="bt wrap"><h3 id="sx-resulttitle"></h3><button id="sx-dismiss" class="small">Back to editor</button></div><img id="sx-render" alt="Matched Cycles comparison"><div class="gap" id="sx-choice"></div><div class="h wrap gap"><button data-open="scene" class="strong">Open in Blender</button><button data-open="result">Output folder</button><button id="sx-lablink">View in Lab</button></div></dialog>
+</body></html>

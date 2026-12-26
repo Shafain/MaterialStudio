@@ -1,0 +1,34 @@
+[
+  [
+    "generated/fabric.jpg",
+    "Give the fabric a softer matte finish while preserving the weave and color."
+  ],
+  [
+    "generated/wood.jpg",
+    "Apply a thin satin varnish. Keep the natural grain clearly visible."
+  ],
+  [
+    "specular/ceiling.jpg",
+    "Reduce harsh reflections but keep the panel relief and original color."
+  ],
+  [
+    "specular/chain.jpg",
+    "Sharpen the highlights on the chain while preserving the dark gaps and fine details."
+  ],
+  [
+    "specular/metal.jpg",
+    "Make the metal look lightly polished without removing surface imperfections."
+  ],
+  [
+    "specular/titanium.jpg",
+    "Give the metal a brushed, less glossy finish. Keep its original hue."
+  ],
+  [
+    "in_the_wild/wild_1.jpg",
+    "Make this surface look slightly damp. Preserve its pattern and material identity."
+  ],
+  [
+    "in_the_wild/wild_2.jpg",
+    "Make this surface dry and matte. Retain the small surface details and colors."
+  ]
+]
