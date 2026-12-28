@@ -394,6 +394,16 @@ body .tracebar{padding:4px 12px 8px;min-height:38px;justify-content:center}
 body .lab-page .run-tools{width:54%;max-width:560px;flex-wrap:nowrap;justify-content:end}
 body .lab-page #sx-runs{flex:1 1 auto;min-width:0}
 body .lab-page #sx-tokens{flex:none}
+.clip-chart{margin:10px 0 4px;background:#14171b;border-radius:7px;padding:13px 14px}
+.clip-chart .clip-value{font-weight:600;color:var(--hot);font-size:12px}
+.clip-bar,.clip-legend{display:flex;gap:3px;margin:11px 0 9px}
+.clip-bar{height:11px;border-radius:4px;overflow:hidden}
+.clip-bar span,.clip-legend span:before{background:var(--hot)}
+.clip-bar span:nth-child(3n+2),.clip-legend span:nth-child(3n+2):before{background:#a0baff}
+.clip-bar span:nth-child(3n),.clip-legend span:nth-child(3n):before{background:#f0bd83}
+.clip-legend{flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--dim)}
+.clip-legend span:before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:2px}
+.clip-legend b{color:var(--ink);margin-left:2px}
 body .lab-page .lab-intro .muted{line-height:1.5}
 body .lab-page #sx-timing .muted{margin-bottom:0}
 body .lab-page #sx-changetable .muted{color:var(--hot);margin-top:8px}

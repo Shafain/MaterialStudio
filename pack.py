@@ -4,10 +4,10 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT=Path(__file__).resolve().parent
 PUBLIC=[
-    ".gitignore","README.md","requirements.txt","rules.json","tasks.json",
+    ".gitignore","README.md","RAG.md","requirements.txt","rules.json","tasks.json",
     "setup.cmd","start.cmd","app.py","advisor.py","benchmark.py",
     "comparison.py","engine.py","extract.py","geometry.py","live.py","materials.py",
-    "study_report.py","check_scenes.py",
+    "study_report.py","check_scenes.py","check_retrieval.py",
     "pack.py","pipeline.py","projects.py","render.py","runtime.py","test_studio.py",
     "guidance.py","references.py","workflows.py","usage.py","cycles_preview.py","cycles_worker.py",
     ".vscode/tasks.json",".vscode/launch.json",".vscode/settings.json",
@@ -23,6 +23,8 @@ PUBLIC += [f"assets/{key}/{file}" for key in ("marble","leather","nickel") for f
 # with an archive. Local evaluation folders and reviews stay on this computer.
 if (ROOT/"results"/"snapshot.json").is_file():
     PUBLIC += ["results/study.md","results/trials.csv","results/snapshot.json"]
+if (ROOT/"results"/"retrieval_check.json").is_file():
+    PUBLIC.append("results/retrieval_check.json")
 
 
 def package():

@@ -123,7 +123,10 @@ function showProposal(raw){
  q('planwhy').textContent=plan.observation
  q('warnings').textContent=plan.guidance.warnings.join(' ')
  options(q('kind'),plan.categories.map(k=>[k,k]),plan.guidance.category)
- q('intents').textContent=plan.guidance.intents.join(' · ')||'Custom edit'
+ const finish=plan.guidance.metal_request
+ const cues=plan.guidance.intents.filter(cue=>cue!==finish?.finish)
+ if(finish&&plan.coverage)cues.unshift(({bare:'Bare',mixed:'Partly exposed',covered:'Covered'})[plan.coverage]+' '+finish.name)
+ q('intents').textContent=cues.join(' · ')||'Custom edit'
  const fields=q('targets'),inputs=[]
  fields.replaceChildren()
  keys.forEach((key,i)=>{
@@ -132,6 +135,7 @@ function showProposal(raw){
   name.textContent=names[i]+(locked?' · Locked':'')
   const rule=plan.guidance.bounds[key]
   if(rule)paragraph(name,rule.reason,'muted')
+  if(key==='metalness'&&plan.coverage)paragraph(name,'CHORD source estimate '+plan.estimated.metalness.toFixed(2),'muted')
   tr.insertCell().textContent=num(plan.initial[key])
   const el=document.createElement('input');el.type='number';el.step='any';el.min=limit[i][0];el.max=limit[i][1]
   el.required=true;el.disabled=locked;el.value=Number(plan.proposed[key].toFixed(4))
@@ -148,7 +152,13 @@ function showProposal(raw){
   check.onchange=dirty;examples.push([check,item.id])
   lab.append(check,document.createTextNode(item.category+' · '+item.caption));refs.append(lab)
  }
- for(const note of plan.rules)paragraph(refs,note.text,'rule')
+ for(const note of plan.rules){
+  const card=document.createElement('div');card.className='rule'
+  const title=document.createElement('b')
+  title.textContent=note.id+(note.score==null?'':' · Match '+note.score.toFixed(3))
+  card.append(title,document.createTextNode(note.text))
+  paragraph(card,note.source,'muted');refs.append(card)
+ }
  function dirty(){
   const change=q('kind').value!==plan.guidance.category||examples.some(([el])=>!el.checked)
   q('proceed').disabled=change;q('replan').hidden=!change
@@ -354,6 +364,48 @@ function detailBox(el,title,opened=false){
  sum.innerHTML=title+icon('down');d.open=opened;d.append(sum);el.append(d)
  return d
 }
+function projectTokens(){
+ const saved=runs.filter(r=>r.status!=='running')
+ const sum=key=>{
+  const amounts=saved.map(r=>r.token_usage?.[key])
+  return amounts.some(v=>v==null)?'—':num(amounts.reduce((a,b)=>a+b,0))
+ }
+ const clip=sum('chord_input_tokens')
+ const estimated=saved.some(r=>r.token_usage?.chord_token_source==='reconstructed')
+ return 'Qwen '+sum('total_tokens')+' · Nomic '+sum('embedding_input_tokens')+' · CHORD '+(estimated&&clip!=='—'?'≈':'')+clip
+}
+function chordChart(el,r){
+ const rows=r.chord_prompts||[],source=r.token_usage?.chord_token_source
+ const cached=source==='cached'
+ if(!rows.length||(!cached && r.token_usage?.chord_input_tokens==null)){
+  paragraph(el,cached?'CHORD reused cached maps. No new CLIP tokens were needed.':'No CHORD token measurement is available for this run.','muted gap')
+  return
+ }
+ const total=rows.reduce((n,row)=>n+row.tokens,0)
+ const chart=document.createElement('section'),header=document.createElement('div')
+ chart.className='clip-chart';header.className='bt wrap'
+ const title=document.createElement('h4')
+ title.textContent=cached?'CHORD · fresh extraction reference':'CHORD · CLIP tokens'
+ header.append(title)
+ const estimate=r.chord_profile_source==='reconstructed'
+ paragraph(header,num(total)+' tokens'+(estimate?' · estimated':''),'clip-value')
+ const bar=document.createElement('div'),legend=document.createElement('div')
+ bar.className='clip-bar';legend.className='clip-legend'
+ bar.setAttribute('aria-hidden','true')
+ rows.forEach(row=>{
+  const fill=document.createElement('span'),key=document.createElement('span')
+  const label=row.label==='Basecolor'?'Base color':row.label==='Roughness and Metallic'?'Roughness + metalness':row.label
+  fill.style.flexGrow=row.tokens
+  fill.title=label+' · '+row.tokens+' tokens in '+row.slots+' positions'
+  const count=document.createElement('b');count.textContent=num(row.tokens)
+  key.append(document.createTextNode(label+' '),count)
+  bar.append(fill);legend.append(key)
+ })
+ chart.append(header,bar,legend)
+ paragraph(chart,cached?'This run used 0 tokens for CHORD. It reused saved maps.':
+  'Only the built-in map labels use CLIP tokens. Padding is excluded.','muted')
+ el.append(chart)
+}
 function viewRun(){
  const r=runs.find(x=>x.id===q('runs').value)
  selected=r
@@ -368,12 +420,14 @@ function viewRun(){
  const t=r.token_usage||{}
  const group=document.createElement('div');group.className='metric-grid'
  for(const [name,val] of [['Elapsed',num(r.elapsed_s)+' s'],['Peak GPU memory',num(r.peak_device_mib)+' MiB'],
-  ['CHORD',r.cached?'Cached':'Fresh'],['Qwen in / out',num(t.input_tokens)+' / '+num(t.output_tokens)],
-  ['Nomic tokens',num(t.embedding_input_tokens)],['Corrections',r.revisions]]){
+  ['Corrections',r.revisions],['Qwen in / out',num(t.input_tokens)+' / '+num(t.output_tokens)],
+  ['Nomic tokens',num(t.embedding_input_tokens)],['CHORD tokens',num(t.chord_input_tokens)+
+    ({cached:' · Cached',measured:' · Fresh',reconstructed:' · Est.'}[t.chord_token_source]||'')]]){
   const el=document.createElement('div'),v=document.createElement('b')
   el.className='metric';el.textContent=name;v.textContent=val;el.append(v);group.append(el)
  }
  metrics.append(group)
+ chordChart(metrics,r)
  q('runheading').textContent=r.label
  const help={B1:'A single suggestion from Qwen.',B2:'Qwen used retrieved references for one suggestion.',B3:'Qwen checked the render and kept the last distinct pass.',B4:'Qwen reviewed the render. Request checks and visual scores guide the selection.',ALL:'Qwen received the full shader guide.'}
  q('runstatus').textContent=r.review_error?'Partial review':r.status
@@ -407,6 +461,16 @@ function viewRun(){
  passes(r)
  const warnings=r.guidance?.warnings||[]
  const checks=Object.entries(r.guidance?.bounds||{})
+ if(r.source_percentiles&&r.guidance?.metal_request){
+  const data=r.source_percentiles
+  const d=detailBox(rules,'How the model judged metalness')
+  paragraph(d,'CHORD estimated the original texture. Qwen chose the finish from your request and the image.')
+  table(d,[['Source map','10th percentile','Median','90th percentile'],['Roughness',...data.roughness],['Metalness',...data.metalness]])
+  for(const [i,turn] of r.calls.entries()){
+   if(turn.finish_conflict)paragraph(d,'Call '+(i+1)+' · Requested a correction. '+turn.finish_conflict,'muted')
+   else if(turn.decision?.coverage)paragraph(d,'Call '+(i+1)+' · '+turn.decision.coverage+' · '+turn.decision.observation)
+  }
+ }
  const changes=r.calls.flatMap((turn,i)=>[
    ...(turn.adjustments||[]).map(a=>['Call '+(i+1)+' · '+fieldTitle(a.property),a.from+' → '+a.to]),
    ...(turn.locks_reapplied||[]).map(key=>['Call '+(i+1)+' · '+fieldTitle(key),'Restored locked value'])])
@@ -434,6 +498,7 @@ function viewRun(){
    const card=document.createElement('div'),title=document.createElement('b')
    card.className='rule';title.textContent=note.id+(note.score==null?'':' · Match '+note.score.toFixed(3))
    card.append(title,document.createTextNode(note.text));paragraph(card,note.source,'muted')
+   if(note.semantic!=null)paragraph(card,'Text similarity '+note.semantic.toFixed(3)+(note.category_match?' · Category match':'')+(note.matched?.length?' · '+note.matched.join(', '):''),'muted')
    d.append(card)
   }
  }
@@ -509,9 +574,7 @@ function lab(){
   'Examples stay on this computer.'
  options(q('references'),refs.items.map(e=>[e.id,e.category+' · '+e.rating+'/5 · '+e.caption]),focusRef||q('references').value)
  focusRef=null;viewReference()
- const tokens=runs.reduce((a,r)=>a+(r.token_usage?.total_tokens||0),0)
- const missing=runs.some(r=>r.token_usage?.total_tokens==null)
- q('total').textContent=runs.length+(runs.length===1?' run':' runs')+' · '+num(tokens)+' Qwen tokens across this project'+(missing?' (partial)':'')
+ q('total').textContent=runs.length+(runs.length===1?' run':' runs')+' · Project tokens · '+projectTokens()
  q('tokens').disabled=!runs.length
  options(q('runs'),runs.map(r=>[r.id,stamp(r)+' · '+r.label+' · '+r.status]),selected?.id)
  q('runs').hidden=!runs.length
@@ -625,7 +688,7 @@ async function receive(raw){
  const action=data.action
  if(action==='refresh'){
   runs=data.jobs;selected=runs[0]
-  q('runtime').textContent='Local  /  '+runs.reduce((a,r)=>a+(r.token_usage?.total_tokens||0),0).toLocaleString()+' Qwen tokens'+(runs.some(r=>r.token_usage?.total_tokens==null)?' (partial)':'')
+  q('runtime').textContent='Local tokens  /  '+projectTokens()
   return
  }
  proj=data.project;view=proj.view;catalog=data.projects;library=data.presets
@@ -641,7 +704,7 @@ async function receive(raw){
  await preview.load(data)
  if(action==='upload'||action==='mask')finishTrace()
  q('name').textContent=proj.name;q('filelabel').textContent=proj.file;q('prompt').value=proj.prompt
- q('runtime').textContent='Local  /  '+runs.reduce((a,r)=>a+(r.token_usage?.total_tokens||0),0).toLocaleString()+' Qwen tokens'+(runs.some(r=>r.token_usage?.total_tokens==null)?' (partial)':'')
+ q('runtime').textContent='Local tokens  /  '+projectTokens()
  working('')
  if(['init','upload','project','extract','suggest','mask'].includes(action)){
   map=-1;pane='props'

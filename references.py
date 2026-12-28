@@ -228,12 +228,22 @@ def retrieve(p, report, snapshot=None):
     intent = report["guidance"]
     material, tags = intent["category"], set(intent["intents"])
     query = p.prompt + " Material: " + material
+    metal = intent.get("metal_request")
+    if metal:
+        query += f". Requested finish: {metal['name']}, {metal['finish']}."
     report.update(rule_hash=fingerprint(notes), library_hash=fingerprint(examples),
                   eligible_examples=len(examples))
     candidates = []
     for row in examples:
         if not eligible(row) or (material != "Other" and row["category"] != material):
             continue
+        if metal:
+            prior_metal = guidance.metal_request(row["caption"])
+            if prior_metal:
+                wanted, previous = metal["finish"], prior_metal["finish"]
+                if (wanted == "metal surface" and previous == "covered metal" or
+                        "metal surface" not in (wanted,previous) and previous != wanted):
+                    continue
         prior = set(guidance.intents(row["caption"]))
         if incompatible(tags, prior):
             continue
@@ -253,6 +263,9 @@ def retrieve(p, report, snapshot=None):
             continue
         hits = sorted(tags & cues)
         same = material != "Other" and material in groups
+        # Avoid filling unused slots with weak, unrelated finish suggestions.
+        if not hits and (metal or (not same and semantic < .75)):
+            continue
         score = .6*semantic + .25*bool(hits) + .15*same
         ranked.append(dict(rule, semantic=round(semantic,4), matched=hits, category_match=same,
                            score=round(score,4)))

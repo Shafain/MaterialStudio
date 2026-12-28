@@ -6,17 +6,19 @@
 
 Times and token counts are medians per valid export. Peak memory is the maximum device-wide reading during that workflow. All times are in seconds.
 
-| Workflow | Valid / planned | Time | Qwen tokens | Retrieval tokens | Peak MiB | Revisions |
-|---|---:|---:|---:|---:|---:|---:|
-| B0 · Preset | 16 / 16 | 38.2 | 0.0 | 0.0 | 7,660.6 | 0 |
-| B1 · Qwen | 16 / 16 | 50.6 | 1,117.0 | 0.0 | 7,660.6 | 0 |
-| B2 · Retrieval | 16 / 16 | 57.3 | 1,260.5 | 23.5 | 7,660.6 | 0 |
-| B3 · Visual review | 16 / 16 | 92.3 | 3,854.0 | 23.5 | 7,660.6 | 10 |
-| B4 · Best pass | 16 / 16 | 107.8 | 5,811.0 | 23.5 | 7,660.6 | 10 |
+| Workflow | Valid / planned | Time | Qwen tokens | Retrieval tokens | CHORD CLIP | Peak MiB | Revisions |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| B0 · Preset | 16 / 16 | 38.2 | 0.0 | 0.0 | 13.0 | 7,660.6 | 0 |
+| B1 · Qwen | 16 / 16 | 50.6 | 1,117.0 | 0.0 | 13.0 | 7,660.6 | 0 |
+| B2 · Retrieval | 16 / 16 | 57.3 | 1,260.5 | 23.5 | 13.0 | 7,660.6 | 0 |
+| B3 · Visual review | 16 / 16 | 92.3 | 3,854.0 | 23.5 | 13.0 | 7,660.6 | 10 |
+| B4 · Best pass | 16 / 16 | 107.8 | 5,811.0 | 23.5 | 13.0 | 7,660.6 | 10 |
 
 Revisions count extra rendered passes across all valid trials. Qwen totals include input and output for planning, review, comparison and retries. Nomic retrieval is counted separately. A dash means no measurement was available.
 
 The 80 measured trials took 97.9 minutes in total. They used 173,913 Qwen tokens and 1,116 Nomic tokens.
+
+CHORD used 1,040 CLIP input tokens for internal map labels, including start and end markers and excluding padding. Counts for 80 trials were reconstructed from the recorded model and tokenizer versions. These counts exclude image processing and are separate from Qwen and Nomic.
 
 Setup and resume checks used another 756 Nomic tokens. The study archived 1 interrupted attempt before retrying. The archived logs record 1,109 Qwen tokens and 0 Nomic tokens. The comparisons exclude these attempts and setup work.
 

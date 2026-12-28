@@ -12,9 +12,9 @@ def number(n):
 
 
 def counts(data):
-    nomic = number(data["embedding_input_tokens"])
     return "".join(f"{number(data[key]):>11}" for key in
-                   ("input_tokens", "output_tokens", "total_tokens")) + f"{nomic:>11}"
+                   ("input_tokens", "output_tokens", "total_tokens", "embedding_input_tokens",
+                    "chord_input_tokens"))
 
 
 def write_report(root=RUNS):
@@ -38,23 +38,27 @@ def write_report(root=RUNS):
              "Runs are grouped by source filename and project ID.",
              "Qwen totals include planning, visual reviews, comparisons and retries.",
              "Nomic input includes search queries and uncached notes or examples.",
-             "Zero means a step was skipped. n/a means the model count is unavailable.",
-             "Scope covers saved Studio runs. CHORD, rendering and source creation are excluded.",
+             "CHORD CLIP counts map-label tokens including start and end markers, excluding padding.",
+             "Cached maps use 0 new tokens. A ~ indicates a total containing reconstructed counts.",
+             "Counts are separate by model. n/a means the model count is unavailable.",
+             "Scope covers saved Studio runs. Rendering and source creation are excluded.",
              "", "PROJECT TOTALS", "",
-             f"{'Project':<31}{'Runs':>5}{'Qwen in':>11}{'Qwen out':>11}{'Qwen sum':>11}{'Nomic in':>11}"]
+             f"{'Project':<31}{'Runs':>5}{'Qwen in':>11}{'Qwen out':>11}{'Qwen sum':>11}{'Nomic in':>11}{'CHORD CLIP':>11}"]
     details = []
     for (filename, digest), entries in sorted(groups.items()):
         title = filename
         total = {}
-        for key in ("input_tokens", "output_tokens", "total_tokens", "embedding_input_tokens"):
+        for key in ("input_tokens", "output_tokens", "total_tokens", "embedding_input_tokens", "chord_input_tokens"):
             values = [data[key] for _, _, data in entries]
             total[key] = sum(values) if None not in values else None
-        lines.append(f"{title[:30]:<31}{len(entries):>5}{counts(total)}")
+        estimated = any(d["chord_token_source"]=="reconstructed" for _,_,d in entries)
+        mark = " ~" if estimated and total["chord_input_tokens"] is not None else ""
+        lines.append(f"{title[:30]:<31}{len(entries):>5}{counts(total)}{mark}")
         details += ["", f"{title}   /   {filename}   /   {digest[:12]}",
-                    f"{'Workflow':<31}{'Calls':>5}{'Qwen in':>11}{'Qwen out':>11}{'Qwen sum':>11}{'Nomic in':>11}"]
+                    f"{'Workflow':<31}{'Calls':>5}{'Qwen in':>11}{'Qwen out':>11}{'Qwen sum':>11}{'Nomic in':>11}{'CHORD CLIP':>11}"]
         for folder, report, data in entries:
             details += [f"{label(report):<31}{data['qwen_calls']:>5}{counts(data)}",
-                        f"    {folder}   /   {report['status']}"]
+                        f"    {folder}   /   {report['status']}   /   CHORD {data['chord_token_source']}"]
             for i, turn in enumerate(report.get("turns", []), start=1):
                 phase = turn.get("phase", "call")
                 if turn.get("attempt", 1) > 1:

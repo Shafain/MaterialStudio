@@ -3,10 +3,13 @@
     "trial_seconds": 5872.56,
     "trial_qwen": 173913,
     "trial_nomic": 1116,
+    "trial_chord": 1040,
+    "reconstructed_chord_counts": 80,
     "setup_nomic": 756,
     "interrupted_attempts": 1,
     "interrupted_qwen": 1109,
-    "interrupted_nomic": 0
+    "interrupted_nomic": 0,
+    "interrupted_chord": 13
   },
   "origin": "5f95c99532",
   "profile": "full",
@@ -51,7 +54,10 @@
       "render_failures": 0,
       "schema_failures": 0,
       "corrections": 0,
-      "cache_misses": 0
+      "cache_misses": 0,
+      "median_chord_tokens_per_success": 13.0,
+      "reconstructed_chord_counts": 16,
+      "successes_with_chord_counts": 16
     },
     "B1": {
       "workflow": "B1 · Qwen single pass",
@@ -82,7 +88,10 @@
       "render_failures": 0,
       "schema_failures": 0,
       "corrections": 0,
-      "cache_misses": 0
+      "cache_misses": 0,
+      "median_chord_tokens_per_success": 13.0,
+      "reconstructed_chord_counts": 16,
+      "successes_with_chord_counts": 16
     },
     "B2": {
       "workflow": "B2 · RAG single pass",
@@ -113,7 +122,10 @@
       "render_failures": 0,
       "schema_failures": 0,
       "corrections": 0,
-      "cache_misses": 0
+      "cache_misses": 0,
+      "median_chord_tokens_per_success": 13.0,
+      "reconstructed_chord_counts": 16,
+      "successes_with_chord_counts": 16
     },
     "B3": {
       "workflow": "B3 · Visual review",
@@ -144,7 +156,10 @@
       "render_failures": 0,
       "schema_failures": 0,
       "corrections": 10,
-      "cache_misses": 0
+      "cache_misses": 0,
+      "median_chord_tokens_per_success": 13.0,
+      "reconstructed_chord_counts": 16,
+      "successes_with_chord_counts": 16
     },
     "B4": {
       "workflow": "B4 · Best visual result",
@@ -175,7 +190,10 @@
       "render_failures": 0,
       "schema_failures": 0,
       "corrections": 10,
-      "cache_misses": 0
+      "cache_misses": 0,
+      "median_chord_tokens_per_success": 13.0,
+      "reconstructed_chord_counts": 16,
+      "successes_with_chord_counts": 16
     }
   },
   "ratings": {

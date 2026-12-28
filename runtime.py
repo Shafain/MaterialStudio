@@ -48,6 +48,39 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def chord_prompts(report):
+    """Profile of a fresh extraction, also available as context on cache hits."""
+    model = report.get("chord") or {}
+    if "clip_prompts" in model:
+        prompts = model["clip_prompts"]
+        if isinstance(prompts, list) and prompts and all(
+            isinstance(row, dict) and isinstance(row.get("label"), str)
+            and type(row.get("tokens")) is int and type(row.get("slots")) is int
+            and 0 < row["tokens"] <= row["slots"] for row in prompts
+        ):
+            return prompts, "measured"
+    elif (model.get("model") == "Ubisoft/ubisoft-laforge-chord"
+          and model.get("weights") == "chord_v1.safetensors"
+          and model.get("checkpoint_revision") == "2b61fc12f316b4692c2a79651e03340427450735"
+          and model.get("sd_config_revision") == "4e63672c03103b6c636b8fb4119ba982469b2955"):
+        # Older workers only logged revisions. Re-tokenized the three stock v1
+        # conditioning labels with the matching CLIP tokenizer, including BOS/EOS.
+        return [{"label": label, "tokens": count, "slots": 77}
+                for label, count in (("Basecolor",4), ("Normal",3), ("Roughness and Metallic",6))], "reconstructed"
+    return [], "unavailable"
+
+
+def chord_usage(report):
+    # Cached chord.json belongs to the original extraction, never to this run.
+    if report.get("cached") is True:
+        return 0, "cached"
+    if not any(s.get("name") == "chord" and s.get("status") == "ok"
+               for s in report.get("stages", [])):
+        return None, "unavailable"
+    prompts, source = chord_prompts(report)
+    return (sum(row["tokens"] for row in prompts) if prompts else None), source
+
+
 def token_usage(report):
     """Sum all returned model turns, including repairs. Preserve missing telemetry."""
     turns = report.get("turns", [])
@@ -59,7 +92,9 @@ def token_usage(report):
     incoming, outgoing = count("input_tokens"), count("output_tokens")
     total = incoming + outgoing if None not in (incoming, outgoing) else None
     embedded = report.get("embedding_input_tokens") if report.get("rag") else 0
+    clip, source = chord_usage(report)
     return {"input_tokens": incoming, "output_tokens": outgoing, "total_tokens": total,
+            "chord_input_tokens": clip, "chord_token_source": source,
             "qwen_calls": len(turns), "embedding_input_tokens": embedded}
 
 
@@ -69,7 +104,8 @@ def token_label(report):
         return f"{value:,}" if value is not None else "n/a"
     embedding = show(data["embedding_input_tokens"])
     return (f"Qwen   {show(data['input_tokens'])} in + {show(data['output_tokens'])} out"
-            f" = {show(data['total_tokens'])} tokens     /     Nomic   {embedding}")
+            f" = {show(data['total_tokens'])} tokens     /     Nomic   {embedding}"
+            f"     /     CHORD CLIP   {show(data['chord_input_tokens'])} ({data['chord_token_source']})")
 
 
 def subprocess_log(cmd, path, timeout):

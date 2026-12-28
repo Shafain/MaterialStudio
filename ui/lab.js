@@ -15,6 +15,7 @@ const studyPanel=(()=>{
   median_success_s:'Seconds per successful run, including CHORD and Blender. Reference preparation is timed separately.',
   median_qwen_tokens_per_success:'Qwen input and output combined, including image tokens and retries. Presets use no Qwen tokens.',
   median_embedding_tokens_per_success:'Tokens used by Nomic to look up references during a run. Initial preparation is excluded.',
+  median_chord_tokens_per_success:'CLIP tokens for the built-in map labels, excluding padding. Each trial runs CHORD once, so the same model normally uses the same number of tokens.',
   highest_device_mib:'Highest GPU memory use recorded during any trial. Other applications on this laptop are included.',
   valid_exports:'Completed exports with all required files. A valid export can still look wrong.',
   corrections:'Total number of extra renders after the first suggestion across successful trials. Only review workflows make corrections.'
@@ -79,6 +80,12 @@ const studyPanel=(()=>{
    line.append(text('div',id+' · '+label[id]),track,text('b',num(value)+(value==null?'':unit)));bars.append(line)
   }
   q('graphnote').textContent=isRating?'Each image counts once. A dash means it has no human ratings yet.':guides[k]
+  if(k==='median_chord_tokens_per_success'){
+   const estimated=total(rows,'reconstructed_chord_counts')
+   const missing=total(rows,'valid_exports')-total(rows,'successes_with_chord_counts')
+   if(estimated)q('graphnote').textContent+=' Counts for '+estimated+' exports were reconstructed from the recorded model versions.'
+   if(missing)q('graphnote').textContent+=' Missing counts for '+missing+' exports are excluded.'
+  }
   const explain=q('methodlist')
   explain.replaceChildren(...rows.map(([id])=>text('p',id+' · '+descriptions[id],'muted')))
   table(q('study'),['Method','Planned','Valid','Failed','Pending','Rated'],rows.map(([id,r])=>[id,r.planned,r.valid_exports,r.failed,r.pending,h.methods?.[id]?.rated||0]))

@@ -33,6 +33,143 @@ class StudioTests(unittest.TestCase):
             self.addCleanup(stub.stop)
         self.p=ps.read_project("marble")
 
+    def steel_wall(self):
+        p=ps.read_project("nickel")
+        p.prompt="make it look like wall from the steel"
+        p.stack[0].v=[.28,.51,1.2,1.35,.12,0,.2]
+        p.metal="mask"
+        return p
+
+    def test_metal_names_are_context_not_values(self):
+        p=self.steel_wall()
+        for request,finish in [(p.prompt,"metal surface"),("a wall made from steel","metal surface"),
+                               ("a wall of stainless steel","metal surface"),
+                               ("make it look like a brushed steel wall","metal surface"),
+                               ("a steel wall, no paint","metal surface"),
+                               ("turn the concrete into steel","metal surface"),
+                               ("clean bare steel","exposed metal"),
+                               ("painted steel wall","covered metal"),("rusty steel","mixed metal"),
+                               ("mixed steel panel with masked details","mixed metal"),
+                               ("steel wall with chipped paint","mixed metal")]:
+            with self.subTest(request=request):
+                p.prompt=request
+                g=guidance.requirements(p,"CHORD estimate")
+                self.assertEqual(g["metal_request"],{"name":"steel","finish":finish})
+                self.assertIn(finish,g["intents"])
+                self.assertNotIn("metalness",g["bounds"])
+                for value in [.33,.71,.93,1]:
+                    self.assertEqual(guidance.enforce(p.surface.model_copy(update={"metalness":value}),g)[0].metalness,value)
+        for request in ["make the steel wall look like concrete","make it look like steel blue fabric",
+                        "make it less glossy","don't make it steel","lower the metalness of the steel"]:
+            p.prompt=request
+            self.assertNotIn("metal_request",guidance.requirements(p,"Steel"),request)
+
+    def test_steel_target_respects_user_choices(self):
+        p=self.steel_wall()
+        self.assertNotIn("metal_request",guidance.requirements(p,"Steel",category_override="Stone"))
+        p.lock[1]=True
+        g=guidance.requirements(p,"Steel")
+        self.assertTrue(g["warnings"])
+        self.assertNotIn("metalness",g["bounds"])
+        self.assertNotIn("metal_request",g)
+        p.lock[1]=False
+        for instruction,value in [("set metalness to 30%",.3),("keep the current metalness",.51),
+                                  ("not metallic",0),("without a metallic finish",0),
+                                  ("increase metalness by 10%",.561)]:
+            p.prompt="A steel wall, "+instruction
+            g=guidance.requirements(p,"Steel")
+            self.assertEqual(guidance.enforce(p.surface,g)[0].metalness,value)
+            self.assertNotIn("metal_request",g)
+
+    def test_steel_retrieval_filters_finish_not_slider(self):
+        p=self.steel_wall()
+        painted=self.save_example(p,"Painted steel wall","Metal")
+        p.stack[0].v[1]=.68
+        worn=self.save_example(p,"Worn steel wall with grime","Metal")
+        p.stack[0].v[1]=1
+        bare=self.save_example(p,"Bare steel wall","Metal")
+        for request,note,expected in [(p.prompt,"unpainted-metal",{bare.id,worn.id}),
+                                      ("Bare steel wall","unpainted-metal",{bare.id}),
+                                      ("Steel wall with grime","metal-mask",{worn.id}),
+                                      ("Painted steel wall","metal-mask",{painted.id})]:
+            p.prompt=request
+            report={"guidance":guidance.requirements(p,"Steel"),"estimated":{"roughness":.37,"metalness":0}}
+            with patch.object(references,"vector_scores",side_effect=lambda q,docs,r:[.88]*len(docs)):
+                references.retrieve(p,report)
+            self.assertEqual([r["id"] for r in report["retrieved"]],[note])
+            self.assertEqual({r["id"] for r in report["examples"]},expected)
+
+    def test_metal_evidence_uses_the_source_and_custom_mask(self):
+        p=self.steel_wall()
+        stats=ps.metal_evidence(p)
+        self.assertEqual(len(stats["roughness"]),3)
+        self.assertEqual(stats["metalness"],sorted(stats["metalness"]))
+        self.assertNotIn("editable_fraction",stats)
+        p.save()
+        Image.new("L",(64,64),128).save(self.root/"mask.png")
+        ps.set_mask(p,self.root/"mask.png")
+        self.assertAlmostEqual(ps.metal_evidence(p)["editable_fraction"],.502,places=3)
+
+    def test_coverage_checks_distinguish_mixed_and_masked(self):
+        p=self.steel_wall()
+        def answer(coverage,value):
+            return engine.MetalReply(tool="apply_material",observation="Texture evidence.",coverage=coverage,
+                                    material=p.surface.model_copy(update={"metalness":value}))
+        target=guidance.metal_request(p.prompt)
+        engine.check_metal(answer("bare",1),target,True)
+        engine.check_metal(answer("mixed",.48),target,True)
+        engine.check_metal(answer("mixed",1),target,False)
+        engine.check_metal(answer("covered",0),guidance.metal_request("painted steel wall"),True)
+        with self.assertRaises(engine.FinishConflict):
+            engine.check_metal(answer("mixed",1),target,True)
+        with self.assertRaises(engine.FinishConflict):
+            engine.check_metal(answer("covered",0),target,True)
+
+    def test_metal_retry_accepts_model_choice_and_manual_review(self):
+        for override in (None,.42):
+            p=self.steel_wall()
+            p.mode="B4"
+            expected=.67 if override is None else override
+            def fake_chat(endpoint,request):
+                initial=len(request["messages"][1]["images"])==1
+                first=initial and len(request["messages"])==2
+                prompt=json.loads(request["messages"][1]["content"].splitlines()[0])
+                if initial:
+                    self.assertNotIn("metalness",prompt["required_ranges"])
+                    self.assertIn("source_map_p10_p50_p90",prompt)
+                    self.assertIn("shader_notes",prompt)
+                elif override is not None:
+                    self.assertEqual(prompt["confirmed_controls"]["metalness"],override)
+                value=0 if first or (not initial and override is not None) else .67
+                prediction=dict(p.surface.model_dump(),metalness=value,roughness=.37)
+                reply=dict(tool="apply_material",material=prediction,
+                           observation="Assumed paint." if first else "Visible deposits break up the surface.")
+                if initial or override is None:
+                    reply["coverage"]="covered" if first else "mixed"
+                return dict(message=dict(content=json.dumps(reply)),prompt_eval_count=5,eval_count=2)
+            def confirm(plan):
+                self.assertEqual(plan["proposed"]["metalness"],.67)
+                self.assertEqual(plan["coverage"],"mixed")
+                self.assertIn("Visible deposits",plan["observation"])
+                return dict(action="apply",material=dict(plan["proposed"],metalness=expected))
+            with patch.object(advisor,"ensure_models",return_value={}),patch.object(advisor,"await_unload"), \
+                 patch.object(references,"vector_scores",side_effect=lambda q,d,r:[.8]*len(d)), \
+                 patch.object(advisor,"encode_image",return_value="img"),patch.object(engine,"raw_means",return_value=(.37,0)), \
+                 patch.object(advisor,"api",side_effect=fake_chat),patch.object(engine,"bake"), \
+                 patch.object(engine,"render",return_value=self.root/"preview.png"):
+                path=engine.run_job("suggest",p,{},lambda _:None,confirm)
+            info=load(path/"metrics.json")
+            self.assertEqual(len(info["turns"]),3)
+            self.assertNotIn("review_error",info)
+            self.assertEqual(info["turns"][0]["rejected"]["material"]["metalness"],0)
+            self.assertIn("finish_conflict",info["turns"][0])
+            self.assertEqual(info["schema_failures"],0)
+            self.assertEqual(info["token_usage"]["total_tokens"],21)
+            self.assertEqual(info["turns"][1]["applied"]["metalness"],.67)
+            self.assertEqual(info["turns"][2]["applied"]["metalness"],expected)
+            self.assertEqual(p.surface.metalness,expected)
+            self.assertNotIn("Assumed paint",info["observation"])
+
     def test_relative_and_absolute_requests_are_distinct(self):
         p=ps.read_project("leather")
         for prompt,target in (("Roughness 20% higher",.456),("Roughness 20% lower",.304),
@@ -388,7 +525,9 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(g["category"],"Metal")
         adjusted,_=guidance.enforce(p.surface,g)
         self.assertEqual((adjusted.roughness,adjusted.coat_roughness),(.25,.12))
-        self.assertGreaterEqual(adjusted.metalness,.85)
+        self.assertEqual(g["metal_request"]["name"],"metal")
+        self.assertNotIn("metalness",g["bounds"])
+        self.assertEqual(adjusted.metalness,p.surface.metalness)
         p.lock[1]=True
         g=guidance.requirements(p,"Leather")
         self.assertTrue(g["warnings"])
@@ -414,6 +553,21 @@ class StudioTests(unittest.TestCase):
         self.assertNotIn("matte",ids)
         self.assertNotIn("polish",ids)
         self.assertLessEqual(len(ids),3)
+
+    def test_existing_finish_is_not_a_request_for_more_gloss(self):
+        p=ps.read_project("leather")
+        p.prompt="The leather is too shiny. Make it matte."
+        g=guidance.requirements(p,"Leather")
+        self.assertIn("matte",g["intents"])
+        self.assertNotIn("polish",g["intents"])
+        self.assertEqual(guidance.intents("This is too dull, polish it."),["polish"])
+        report={"guidance":g}
+        with patch.object(references,"vector_scores",side_effect=lambda q,d,r:[.52]*len(d)):
+            references.retrieve(p,report)
+        ids=[row["id"] for row in report["retrieved"]]
+        self.assertIn("matte",ids)
+        self.assertNotIn("wet-film",ids)
+        self.assertNotIn("polish",ids)
 
     def test_embedding_cache_and_token_counts(self):
         report={"models":{advisor.EMBED:"test"}}
@@ -514,6 +668,56 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(counts["embedding_input_tokens"],11)
         self.assertEqual(token_usage({})["total_tokens"],0)
         self.assertIsNone(token_usage({"turns":[{}]})["total_tokens"])
+
+    def test_clip_meter_excludes_padding_and_forwards_tokenizer_result(self):
+        from extract import ClipTokenMeter
+        class Tokenizer:
+            model_max_length=7
+            result={"attention_mask":np.array([[1,1,1,0,0,0,0],[1,1,1,1,0,0,0]])}
+            def __call__(self,labels,**kwargs):
+                return self.result
+        meter=ClipTokenMeter(Tokenizer())
+        self.assertEqual(meter.model_max_length,7)
+        self.assertIs(meter(["Normal","Basecolor"],padding="max_length"),Tokenizer.result)
+        self.assertEqual(meter.prompts,[{"label":"Normal","tokens":3,"slots":7},
+                                        {"label":"Basecolor","tokens":4,"slots":7}])
+
+    def test_chord_tokens_and_cache_are_separate_from_llm_usage(self):
+        from runtime import token_label
+        prompts=[{"label":"Other","tokens":8,"slots":77}]
+        report=dict(cached=False,chord={"clip_prompts":prompts},stages=[dict(name="chord",status="ok")],
+                    turns=[dict(input_tokens=7,output_tokens=4)],rag=True,embedding_input_tokens=17)
+        measured=token_usage(report)
+        self.assertEqual(measured["chord_input_tokens"],8)
+        self.assertEqual(measured["chord_token_source"],"measured")
+        self.assertEqual((measured["total_tokens"],measured["embedding_input_tokens"]),(11,17))
+        self.assertIn("CHORD CLIP   8 (measured)",token_label(report))
+        self.assertEqual(token_usage(dict(report,cached=True,stages=[]))["chord_input_tokens"],0)
+        self.assertIsNone(token_usage(dict(report,stages=[dict(name="chord",status="failed")]))["chord_input_tokens"])
+        self.assertIsNone(token_usage(dict(report,chord={"clip_prompts":None}))["chord_input_tokens"])
+
+    def test_chord_historical_counts_and_project_report(self):
+        from usage import write_report
+        profile=load(self.p.raw/"chord.json")
+        log=dict(method="extract",project_id=self.p.id,input_file="sample.png",status="complete",
+                 chord=profile,cached=False,stages=[dict(name="chord",status="ok")])
+        self.assertEqual(token_usage(log)["chord_token_source"],"reconstructed")
+        other=dict(profile,sd_config_revision="unknown")
+        self.assertIsNone(token_usage(dict(log,chord=other))["chord_input_tokens"])
+        for key in ("first","second","third"):
+            folder=engine.JOBS/key
+            folder.mkdir(parents=True)
+            dump(folder/"metrics.json",log if key=="first" else dict(log,cached=True,stages=[]))
+        runs=engine.recent(self.p.id)
+        self.assertEqual(len(runs),3)
+        self.assertEqual(sum(r["token_usage"]["chord_input_tokens"] for r in runs),13)
+        self.assertEqual([x["tokens"] for x in runs[0]["chord_prompts"]],[4,3,6])
+        report=write_report(engine.JOBS).read_text(encoding="utf-8")
+        self.assertIn("CHORD CLIP",report)
+        self.assertIn("13 ~",report.split("INDIVIDUAL RUNS")[0])
+        self.assertEqual(report.count("CHORD cached"),2)
+        self.assertEqual(benchmark.chord_summary([r["token_usage"] for r in runs]),
+                         dict(median_chord_tokens_per_success=0,reconstructed_chord_counts=1,successes_with_chord_counts=3))
 
     def test_offline_project_export(self):
         before=self.p.source.read_bytes()

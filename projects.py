@@ -200,6 +200,26 @@ def raw_means(raw):
             for ch in ("roughness", "metalness")]
 
 
+def metal_evidence(p):
+    """Summarize actual maps so one source mean cannot stand in for a finish."""
+    raw = p.raw
+    def samples(path):
+        with Image.open(path) as image:
+            return np.asarray(image.convert("L").resize((128,128), Image.Resampling.BOX), np.float32)/255
+
+    def spread(values):
+        return [round(float(v), 3) for v in np.percentile(values, [10,50,90])]
+
+    metal = samples(raw/"metalness.png")
+    stats = {"base_color_luma": spread(samples(raw/"basecolor.png")),
+             "roughness": spread(samples(raw/"roughness.png")),
+             "metalness": spread(metal),
+             "flat_metal_map": bool(metal.max() == metal.min())}
+    if p.metal == "custom":
+        stats["editable_fraction"] = round(float(samples(p.folder/"mask.png").mean()), 3)
+    return stats
+
+
 def ensure_maps(p, run):
     raw = p.raw
     if p.available():

@@ -16,10 +16,10 @@ import references
 import workflows
 from comparison import contact_sheet
 from projects import (Version, Surface, PRESETS, SHAPES, JOBS, ensure_maps,
-                      raw_means, bake)
+                      raw_means, metal_evidence, bake)
 from materials import sha256
 from runtime import (Run, ROOT, blender_path, dump, load, exclusive_gpu, subprocess_log,
-                     token_label)
+                     token_label, chord_prompts, chord_usage)
 
 
 class Reply(BaseModel):
@@ -40,6 +40,36 @@ roughness (0 to 1) controls highlight width, metalness (0 to 1) distinguishes co
 normal_strength (0 to 1.5) scales normal detail, color_gain (0.55 to 1.35) multiplies linear brightness.
 height (0 to 1) is bump strength. coat_weight (0 to 1) and coat_roughness (0.05 to 0.60) affect the top coat.
 Preserve the input identity. In one short sentence describe what you saw and why the change helps."""
+
+
+class MetalReply(Reply):
+    coverage: Literal["bare", "mixed", "covered"]
+
+
+class FinishConflict(ValueError):
+    """A valid tool call can still contradict the requested surface."""
+
+
+def check_metal(reply, request, flat):
+    """Request another judgment for contradictions. Never assign a replacement value."""
+    finish, value = request["finish"], reply.material.metalness
+    if reply.tool == "accept_preview":
+        return
+    if finish in ("metal surface", "exposed metal") and (reply.coverage == "covered" or value == 0):
+        raise FinishConflict("Show visible metal. The original estimate is not the goal. "
+                             "Do not invent opaque paint. Reassess coverage and choose a value.")
+    if finish == "mixed metal" and flat and (reply.coverage != "mixed" or value in (0,1)):
+        raise FinishConflict("The finish includes deposits or partial coverage. Use mixed coverage and "
+                             "a fractional metalness strictly between 0 and 1 for this flat map. "
+                             "Use the exposed share in the request or estimate it from the image.")
+    if finish == "covered metal" and reply.coverage == "bare":
+        raise FinishConflict("The user specified a covering layer. Reassess which material is visible.")
+    if reply.coverage == "mixed" and flat and value in (0, 1):
+        raise FinishConflict("A uniform endpoint cannot express mixed coverage. Check the "
+                             "visible fraction or correct the coverage classification.")
+    if flat and ((reply.coverage == "covered" and value == 1) or
+                 (reply.coverage == "bare" and value == 0)):
+        raise FinishConflict("The proposed metalness contradicts the visible finish. Reassess both.")
 
 
 class VisualScore(BaseModel):
@@ -71,6 +101,13 @@ def ask(report, messages, phase, schema, check):
         try:
             reply = schema.model_validate_json(raw)
             check(reply)
+        except FinishConflict as exc:
+            entry.update(finish_conflict=str(exc), rejected=reply.model_dump())
+            if attempt == 2:
+                raise ValueError("Qwen could not resolve the metal finish. " + str(exc)) from exc
+            messages += [{"role":"assistant","content":raw[:1000]},
+                         {"role":"user","content":str(exc)}]
+            continue
         except ValueError as exc:
             entry["validation_error"] = str(exc)[:500]
             if attempt == 2:
@@ -95,6 +132,30 @@ def decision(run, p, current, preview=None):
               "roughness_mode":p.rough, "metalness_mode":p.metal}
     if report["guidance"]["category"] != "Other":
         prompt["material_category"] = report["guidance"]["category"]
+    target = report["guidance"].get("metal_request")
+    if "metalness" in report.get("manual_overrides", {}):
+        target = None
+    if target:
+        if "source_percentiles" not in report:
+            report["source_percentiles"] = metal_evidence(p)
+        stats = report["source_percentiles"]
+        flat = p.metal == "uniform" or (p.metal == "mask" and stats["flat_metal_map"])
+        prompt["source_map_p10_p50_p90"] = stats
+        prompt["requested_surface"] = target
+        prompt["coverage_guidance"] = (
+            "Inspect the image for visible deposits, exposed areas and wear. CHORD describes the input only. "
+            "Choose the intended visible surface: bare, mixed or covered. A metal name alone does not "
+            "tell you coverage. Do not assume paint. Judge the share of exposed metal, separately from "
+            "roughness. Explain the visual evidence for both settings in the observation. "
+            + ("The map has no spatial variation. Use the slider to approximate the exposed share."
+               if flat else "The map has spatial detail. Preserve the mask and account for the selected mode."))
+        if flat and target["finish"] == "mixed metal":
+            prompt["coverage_guidance"] += (
+                " This request mixes metal with nonmetal. Use mixed coverage. Convert any requested exposed "
+                "share to a decimal, otherwise estimate it visually. Metalness must be strictly between 0 "
+                "and 1 here. Clear coat is unrelated to the fraction of paint.")
+    if report.get("manual_overrides"):
+        prompt["confirmed_controls"] = report["manual_overrides"]
     if preview:
         prompt["finish_checks"] = guidance.finish_checks(current,report["guidance"])
         prompt["earlier_passes"] = [v["material"] for v in report["passes"][:-1]]
@@ -115,8 +176,10 @@ def decision(run, p, current, preview=None):
     def check(reply):
         if preview is None and reply.tool != "apply_material":
             raise ValueError("The first action must be apply_material.")
+        if target:
+            check_metal(reply, target, flat)
 
-    choice = ask(report, messages, "review" if preview else "plan", Reply, check)
+    choice = ask(report, messages, "review" if preview else "plan", MetalReply if target else Reply, check)
     entry = report["turns"][-1]
     mat = current
     if choice.tool == "apply_material":
@@ -126,7 +189,17 @@ def decision(run, p, current, preview=None):
         entry["locks_reapplied"] = [k for k, v in report["locked"].items()
                                     if getattr(choice.material, k) != v]
     entry["applied"] = mat.model_dump()
-    return mat, choice.observation, choice.tool
+    # Keep the raw model reply in the audit log. Show the validated controls in the UI.
+    observation = choice.observation
+    if target and choice.tool == "apply_material":
+        observation = f"{choice.coverage.capitalize()} {target['name']} · {choice.observation}"
+        if flat and choice.coverage == "mixed":
+            observation += " One slider approximates the mixture across this flat map."
+    elif "metalness" in report.get("manual_overrides",{}):
+        observation = f"Kept your metalness setting at {mat.metalness:.2f} during review."
+    elif mat.metalness != choice.material.metalness:
+        observation = f"Kept metalness at {mat.metalness:.2f} to respect your settings."
+    return mat, observation, choice.tool
 
 
 def compare(run, p, passes):
@@ -302,7 +375,9 @@ def suggest(run, p, snapshot=None, confirm=None):
             break
         plan = dict(request=p.prompt, visual=visual, initial=report["initial"], proposed=mat.model_dump(),
                     locked=report["locked"], guidance=report["guidance"], observation=note,
-                    rules=report["retrieved"], examples=report["examples"], categories=list(guidance.CATEGORIES))
+                    rules=report["retrieved"], examples=report["examples"], categories=list(guidance.CATEGORIES),
+                    coverage=report["turns"][-1]["decision"].get("coverage") if report["turns"] else None,
+                    estimated=report["estimated"])
         start = perf_counter()
         answer = confirm(plan)
         waited = perf_counter()-start
@@ -315,7 +390,7 @@ def suggest(run, p, snapshot=None, confirm=None):
             category = answer.get("category")
             if category not in guidance.CATEGORIES:
                 raise ValueError("Choose a valid material category.")
-            report["guidance"]["category"] = category
+            report["guidance"] = guidance.requirements(p, report["preset"], category_override=category)
             excluded.update(e["id"] for e in report["examples"] if e["id"] in answer.get("exclude",[]))
             report["excluded_examples"] = sorted(excluded)
             report["category_override"] = category
@@ -458,8 +533,13 @@ def recent(project_id):
             entry={k:info.get(k) for k in ("action","status","method","material","revisions","elapsed_s",
                 "peak_device_mib","request","observation","error","stop_reason","estimated","retrieved",
                 "review_error","initial","automatic_proposal","manual_overrides","category_override","excluded_examples","user_wait_s","guidance","passes","selected_pass","selection_reason","comparison_note","comparison_error",
-                "examples","eligible_examples","cached","origin_job","stages","token_usage","preview","include","render")}
+                "examples","eligible_examples","cached","origin_job","stages","token_usage","preview","include","render",
+                "source_percentiles")}
             entry["label"]=workflows.label(info)
+            clip, source = chord_usage(info)
+            entry["token_usage"] = dict(info.get("token_usage") or {},
+                                        chord_input_tokens=clip, chord_token_source=source)
+            entry["chord_prompts"], entry["chord_profile_source"] = chord_prompts(info)
             if entry["preview"] in {"export/comparison.png",*(f"pass-{i}/comparison.png" for i in range(3))}:
                 picture=f.parent/entry["preview"]
                 if picture.is_file():
@@ -470,7 +550,7 @@ def recent(project_id):
                     candidate["image"]=render_file.as_uri()
             entry["id"]=f.parent.name
             entry["time"]=f.parent.stat().st_mtime
-            entry["calls"]=[{k:t.get(k) for k in ("phase","input_tokens","output_tokens","decision","adjustments","locks_reapplied")}
+            entry["calls"]=[{k:t.get(k) for k in ("phase","input_tokens","output_tokens","decision","adjustments","locks_reapplied","finish_conflict")}
                             for t in info.get("turns",[])]
             result.append(entry)
         except (OSError, ValueError, KeyError):

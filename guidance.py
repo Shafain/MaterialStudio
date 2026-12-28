@@ -49,7 +49,12 @@ def category(request, fallback=""):
 def intents(prompt):
     """Match common positive descriptions. Leave ambiguous instructions to vision."""
     text = positive(prompt)
+    # A complaint describes the input, not the requested highlight.
+    text = re.sub(r"\btoo (?:shiny|glossy|reflective)\b", "less glossy", text)
+    text = re.sub(r"\btoo (?:matte|dull)\b", "shinier", text)
     tags = set()
+    if re.search(r"\b(?:coat|topcoat|clearcoat|clear coat)\b", text):
+        tags.add("coat")
     if re.search(r"\b(less glossy|less shiny|less reflective|matte|matt|rougher|reduce harsh reflections)\b", text):
         tags.add("matte")
     if re.search(r"\b(wet|damp|rain[- ]soaked|soaked|lacquered|varnish\w*)\b", text):
@@ -91,12 +96,42 @@ def relative_change(text, pattern, start):
     return round(start * (1 + delta / 100), 6)
 
 
-def requirements(p, preset):
+def metal_request(request):
+    """Describe the requested finish for retrieval and vision, never a slider value."""
+    text = positive(request).replace("-", " ").strip(" ,")
+    # Only the destination in "turn a steel wall into wood" is a material request.
+    target = re.split(r"\b(?:into|look like|resemble|made (?:out )?(?:of|from))\b", text)[-1].strip()
+    if re.search(r"\b(?:steel (?:blue|grey|gray)|colou?red|colou?r only|less metal(?:lic|ness)|"
+                 r"(?:decrease|reduce|lower) (?:the )?metalness|"
+                 r"(?:to|like) (?:a |an |the )?(?:wood\w*|stone|leather|fabric|plastic|concrete))\b", target):
+        return None
+    name = re.search(rf"\b({CATEGORIES['Metal']})\b", target)
+    if not name:
+        return None
+    metal = "metal" if name[0] == "metallic" else name[0]
+    # Chipped paint can reveal metal. A continuous opaque layer hides it.
+    if re.search(r"\b(?:chip\w*|patch\w*|flake\w*|flaking|peel\w*|partial\w*|mixed|"
+                 r"spots?|flecks?|areas?|islands?|showing through|wear through|mask\w*|trim|accents?)\b", text):
+        finish = "mixed metal"
+    elif re.search(r"\b(?:paint\w*|enamel\w*|opaque|fully rusted|completely rusted|covered in rust)\b", text):
+        finish = "covered metal"
+    elif re.search(r"\b(?:rust\w*|oxid\w*|patina\w*|dirty|dirt|grime|grimy|tarnish\w*)\b", text):
+        finish = "mixed metal"
+    elif re.search(r"\b(?:bare|exposed|unpainted|pure|clean|solid|fully metallic)\b", text):
+        finish = "exposed metal"
+    else:
+        finish = "metal surface"
+    return {"name": metal, "finish": finish}
+
+
+def requirements(p, preset, *, category_override=None):
     """Resolve explicit targets first, then directional constraints. Locks always win."""
     initial = p.surface.model_dump()
     text = p.prompt.lower().replace("_", " ").replace("’", "'")
     tags = intents(text)
     active = positive(text)
+    kind = category_override or category(p.prompt, preset + " " + p.name)
+    metal = metal_request(text) if kind == "Metal" else None
     requested = {}
     warnings = []
 
@@ -114,12 +149,9 @@ def requirements(p, preset):
     elif "more-detail" in tags:
         set_range("normal_strength", min(1.5,round(normal+.05,6)), 1.5, "Increase surface detail")
     if re.search(r"\b(non[- ]?metallic|dielectric)\b", active) or re.search(
-            r"\b(no metalness|not (?:a )?metal(?:lic)?|avoid (?:a )?metallic|(?:don't|do not) make it metallic)\b",text):
+            r"\b(no metalness|without (?:a )?metal(?:ness|lic)|not (?:a )?metal(?:lic)?|"
+            r"avoid (?:a )?metallic|(?:don't|do not) make it metallic)\b", text):
         set_range("metalness", 0, 0, "Nonmetallic surface")
-    elif re.search(r"\b(?:like (?:a )?|make (?:it )?|fully |solid |bare |exposed |pure )"
-                   r"(?:metallic|metal|steel|chrome)\b", text) and not re.search(
-                       r"\b(?:not|don't|no|less|rust\w*|paint\w*|mixed|mask|avoid|without)\b", text):
-        set_range("metalness", .85, 1, "Exposed metal")
     if re.search(r"\b(?:no|without) (?:a |the )?(?:clear ?)?coat\b", text) or re.search(
             r"\bremove (?:the )?(?:clear ?)?coat\b", active):
         set_range("coat_weight", 0, 0, "No clear coat")
@@ -145,8 +177,16 @@ def requirements(p, preset):
             rule = requested.pop(name, None)
             if rule and not rule["min"] <= initial[name] <= rule["max"]:
                 warnings.append(f"Locked {name.replace('_',' ')} overrides the request.")
-    return {"category": category(p.prompt, preset + " " + p.name), "intents": tags,
-            "bounds": requested, "warnings": warnings, "initial_normal": normal}
+    result = {"category": kind, "intents": tags, "bounds": requested,
+              "warnings": warnings, "initial_normal": normal}
+    if metal and "metalness" not in requested:
+        if p.lock[1]:
+            if not any("Locked metalness" in w for w in warnings):
+                warnings.append("Metalness is locked. Only the other settings can change the finish.")
+        else:
+            result["metal_request"] = metal
+            tags.append(metal["finish"])
+    return result
 
 
 def enforce(surface, guidance):

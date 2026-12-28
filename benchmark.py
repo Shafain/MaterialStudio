@@ -60,6 +60,13 @@ def logs_for(folder, trial):
     return paths[0] if paths else None
 
 
+def chord_summary(valid):
+    counts = [r["chord_input_tokens"] for r in valid if r["chord_input_tokens"] is not None]
+    return {"median_chord_tokens_per_success":median(counts) if counts else None,
+            "reconstructed_chord_counts":sum(r["chord_token_source"]=="reconstructed" for r in valid),
+            "successes_with_chord_counts":len(counts)}
+
+
 def summarize(folder, *, publish=True):
     """Include pending jobs in completion statistics. Never overwrite a reviewer file."""
     trials = load(folder/"plan.json")
@@ -134,6 +141,7 @@ def summarize(folder, *, publish=True):
             "with_retrieved_examples":sum(r["examples_supplied"]>0 for r in valid),
             "median_success_s":middle("elapsed_s"), "median_qwen_tokens_per_success":middle("total_tokens"),
             "median_embedding_tokens_per_success":middle("embedding_input_tokens"),
+            **chord_summary(valid),
             "median_chord_s":middle("chord_s"), "median_retrieval_s":middle("retrieval_s"),
             "median_blender_s":middle("blender_s"), "median_qwen_s":middle("qwen_s"),
             "successes_with_qwen_counts":sum(r["total_tokens"] is not None for r in valid),

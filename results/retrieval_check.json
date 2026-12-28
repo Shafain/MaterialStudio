@@ -1,0 +1,134 @@
+{
+  "scope": "Labeled development prompts, notes only, one expected note per query",
+  "embedding_model": "nomic-embed-text:latest",
+  "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+  "rules_hash": "5a7799c2105dc4d355c41848ca3d6f06ce107a885bdbe2c24690f34dc7a699ac",
+  "queries": 14,
+  "top1": 12,
+  "top3": 14,
+  "cases": [
+    {
+      "prompt": "Make it look like a wall made from steel.",
+      "expected": "unpainted-metal",
+      "returned": [
+        "unpainted-metal"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "Keep the patches of chipped paint on this steel panel.",
+      "expected": "metal-mask",
+      "returned": [
+        "metal-mask"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "Make the brushed nickel more polished.",
+      "expected": "polish",
+      "returned": [
+        "unpainted-metal",
+        "polish"
+      ],
+      "rank": 2
+    },
+    {
+      "prompt": "Give this pavement a rain-soaked look.",
+      "expected": "wet-film",
+      "returned": [
+        "wet-film"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "The leather is too shiny. Make it matte.",
+      "expected": "matte",
+      "returned": [
+        "matte",
+        "leather-grain",
+        "dielectric"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "I want the seams on this cushion to stand out.",
+      "expected": "detail",
+      "returned": [
+        "detail"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "Brighten the base color a little.",
+      "expected": "base-color",
+      "returned": [
+        "base-color",
+        "detail"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "What controls the strength of the clear coat?",
+      "expected": "coat",
+      "returned": [
+        "coat"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "Turn this surface into a woven cotton fabric.",
+      "expected": "woven-fabric",
+      "returned": [
+        "woven-fabric",
+        "dielectric"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "Give the seat a natural leather finish.",
+      "expected": "leather-grain",
+      "returned": [
+        "leather-grain",
+        "dielectric"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "I want the subtle grain of a walnut board.",
+      "expected": "wood-grain",
+      "returned": [
+        "detail",
+        "wood-grain",
+        "dielectric"
+      ],
+      "rank": 2
+    },
+    {
+      "prompt": "Make it feel like rough granite.",
+      "expected": "natural-stone",
+      "returned": [
+        "natural-stone",
+        "dielectric"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "Make a road out of dry asphalt.",
+      "expected": "road-asphalt",
+      "returned": [
+        "road-asphalt",
+        "matte",
+        "dielectric"
+      ],
+      "rank": 1
+    },
+    {
+      "prompt": "This is a plastic surface. Keep it nonmetallic.",
+      "expected": "dielectric",
+      "returned": [
+        "dielectric"
+      ],
+      "rank": 1
+    }
+  ]
+}

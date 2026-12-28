@@ -29,8 +29,10 @@
   {
     "id": "metal-mask",
     "categories": ["Metal", "Other"],
+    "intents": ["mixed metal", "covered metal"],
+    "avoid": ["exposed metal", "metal surface"],
     "source": "Adobe PBR Guide 2",
-    "text": "Paint, rust and dirt on an iron wall, steel panel or metal object should not become metallic. Preserve the spatial metalness mask on mixed or painted surfaces. Only choose metalness 1 for uniformly exposed metal."
+    "text": "Opaque paint and thick rust hide a metal substrate. Chips, patches of rust and grime can leave some steel exposed. Estimate the visible share from the request and image. Preserve existing mask detail. A single slider can only approximate partial coverage on a flat mask."
   },
   {
     "id": "detail",
@@ -46,6 +48,7 @@
   },
   {
     "id": "coat",
+    "intents": ["coat"],
     "source": "Blender Principled BSDF",
     "text": "Coat weight controls the strength of the surface layer. Coat roughness controls how sharp the coat reflection looks. A zero coat leaves only the underlying shader."
   },
@@ -58,8 +61,10 @@
   {
     "id": "unpainted-metal",
     "categories": ["Metal"],
-    "source": "Project metal presets",
-    "text": "For bare metal or a metallic wall use metalness near 1. Lower roughness to sharpen reflected shapes. Brushed metal retains a directional grain. Check the estimated mask before treating an entire surface as bare metal."
+    "intents": ["metal surface", "exposed metal"],
+    "avoid": ["covered metal", "mixed metal"],
+    "source": "Adobe PBR Guide 2 · Metalness",
+    "text": "For a steel wall, judge how much metal is visible. Clean bare metal can be fully metallic. Worn surfaces can have uneven deposits that cover some metal. Use the visible texture to estimate any mixture. Scratches, brushing or a matte finish alone affect roughness, not how much metal is exposed."
   },
   {
     "id": "road-asphalt",

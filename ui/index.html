@@ -119,7 +119,8 @@
      <div class="box next-box"><h3>Performance</h3><div class="muted">Measurements for this run only</div><div id="sx-metrics"></div><div id="sx-timing"></div>
       <details><summary>What do these numbers mean? <i data-i="down"></i></summary>
        <p class="muted">Elapsed time excludes the time you spend editing a suggestion. Peak memory includes other apps using the GPU.</p>
-       <p class="muted">CHORD estimates the texture maps. Cached means this run reused existing maps. A correction is a new rendered version after AI review.</p>
+       <p class="muted">CHORD uses CLIP to read internal map labels. Counts include start and end markers, exclude padding and never count image pixels. Cached maps use zero new tokens. Estimated counts (≈) use the matching CHORD v1 configuration from older logs.</p>
+       <p class="muted">A correction is a new rendered version after AI review.</p>
        <p class="muted">Qwen uses input tokens to read the request and images, then output tokens for its reply. Nomic uses separate tokens to search references. A dash means no measurement was available.</p>
       </details>
      </div>
@@ -181,7 +182,8 @@
       <div class="bt gap wrap"><h4 id="sx-graphlabel"></h4>
       <select id="sx-measure" aria-label="Compare metric">
        <option value="median_success_s">Total time</option><option value="median_qwen_tokens_per_success">Qwen tokens</option>
-       <option value="median_embedding_tokens_per_success">Retrieval tokens</option><option value="highest_device_mib">Peak GPU memory</option>
+       <option value="median_embedding_tokens_per_success">Retrieval tokens</option><option value="median_chord_tokens_per_success">CHORD tokens (CLIP)</option>
+       <option value="highest_device_mib">Peak GPU memory</option>
        <option value="valid_exports">Valid exports</option><option value="corrections">Corrections</option>
        <option value="rating0">Request match</option><option value="rating1">Realism</option><option value="rating2">Detail</option>
       </select></div>

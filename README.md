@@ -14,7 +14,7 @@ Material Studio turns a single color texture into an editable material. The user
 |---|---|
 | Local inference | Ubisoft CHORD, Qwen3.5 4B, and Nomic Embed Text run on the laptop. Model weights stay fixed. |
 | Rendering | A fast editor preview, interactive Cycles updates, and editable Blender exports work on the RTX 4060 Laptop GPU. |
-| Engineering checks | 31 automated tests passed. Separate desktop and GPU checks covered the actual upload, AI plan, render, and export paths. |
+| Engineering checks | 41 automated tests passed. Separate desktop and GPU checks covered the actual upload, AI plan, render, and export paths. |
 | Completed study | 8 inputs × 5 workflows × 2 repetitions. All 80 scenes reopened in Blender and all 400 exported maps passed file checks. |
 | Open question | Which workflow produces the most convincing material for a person viewing it? No independent human scores have been collected in this snapshot. |
 
@@ -187,16 +187,23 @@ Color texture → prepared RGB → cached maps or CHORD inference → derive rel
 | “Increase roughness by 20%” | 0.456 |
 | “Roughness 20% lower” | 0.304 |
 | “Set roughness to 20%” | 0.20 |
+| “Make it look like a wall made from steel” | Ask Qwen to estimate how much steel is exposed and choose metalness separately from roughness. |
 | “Make the leather matte, not metallic” | Keep Leather as the category and constrain metalness to zero. |
 | “Don't remove the clear coat” | Preserve the starting coat weight. |
+
+CHORD estimates the original surface. A material name such as steel describes the target and leaves the slider open. For a metal request, Qwen also sees the 10th, 50th and 90th percentiles of base color luminance, roughness and metalness, along with the map mode. It classifies the requested surface as bare, mixed or covered and explains its choice. Explicit numeric targets, preserved values, locks and edits in the confirmation dialog take priority.
+
+The app checks for conflicting choices. For example, a uniform fully metallic map cannot express a partly exposed wall. The app asks Qwen to reconsider once and records the reason, the rejected reply and both calls' tokens. If the second response still conflicts, planning stops or review keeps the validated render. **Lab → Run details → How the model judged metalness** shows the evidence. A flat map can only approximate mixed coverage with one value. Use an imported mask for spatial control.
 
 The sliders display rounded values. The English parser is heuristic. Use an explicit target or lock for a critical value. A conflicting lock wins and triggers a warning. Some finish cues are **soft checks** for comparing renders. For example, the matte check looks for roughness of at least 0.55 and coat weight of at most 0.20.
 
 ### 3. Retrieve relevant context
 
+Read the [RAG walkthrough and course evaluation](RAG.md) for the steel example, source notes, scoring details, reproducible checks and a short explanation for a teacher.
+
 [references.py](references.py) builds a search query from the English request and material category. **Nomic Embed Text** embeds text through Ollama. FAISS CPU searches normalized vectors by inner product. Document embeddings are cached by text and model version. The search query is embedded for the current request.
 
-- **Shader notes.** [rules.json](rules.json) contains 14 notes covering finishes, color, surface detail, coating, metal masks, and material families. Category and conflict checks remove unsuitable notes. The ranking combines 60% semantic similarity, 25% intent match, and 15% category match. At most three notes reach Qwen.
+- **Shader notes.** [rules.json](rules.json) contains 14 notes covering finishes, color, surface detail, coating, metal masks, and material families. Category and conflict checks remove unsuitable notes. A rule without a matching cue or category needs at least 0.75 text similarity. For a recognized metal request, a matching cue is required. The ranking combines 60% semantic similarity, 25% intent match, and 15% category match. At most three notes reach Qwen.
 - **Approved examples.** An example must be approved, enabled, and rated at least 4 out of 5. The search filters incompatible requests and mismatched known categories. Ranking combines semantic match, category, shared cues or words, CHORD roughness and metalness similarity, and the saved rating. At most two qualifying examples reach Qwen.
 - **What Qwen receives.** The prompt includes note text and compact example metadata such as the caption, controls, map modes, estimates, and rating. Saved example images stay in the library for inspection. The user's current texture is the vision input. The current Cycles render becomes another vision input during review.
 
@@ -224,7 +231,7 @@ The following is an **illustrative response**, included to document the interfac
 }
 ```
 
-The first operation must be `apply_material`. During review Qwen may return `accept_preview`. All seven values are absolute. Pydantic validates the response schema and physical control ranges. A malformed response gets one repair attempt. Python reapplies locks and the recognized constraints, records any adjustment, and executes the supported operation. The application runs its own fixed operations and never executes model-generated code.
+The first operation must be `apply_material`. During review Qwen may return `accept_preview`. For adaptive metal edits the reply includes a separate `coverage` field. All seven control values are absolute. Pydantic validates the response schema and physical control ranges. A malformed response gets one repair attempt. Python reapplies locks and the recognized constraints, records any adjustment, and executes the supported operation. The application runs its own fixed operations and never executes model-generated code.
 
 In the editor, accepted manual overrides become fixed constraints for later passes. The run stores the automatic proposal, manual changes, and final values separately. Time spent waiting for the person to answer the plan is excluded from the measured job time. Study trials use the automatic plan without a person intervening.
 
@@ -293,7 +300,11 @@ Lab separates three kinds of evidence that serve different purposes.
 
 Choose a saved operation to see what the system did for that project. For an AI run, inspect **Start**, **AI plan**, **Result**, manual changes, constraints, retrieved notes, and render passes. Click a pass to inspect the controls. **Use these settings** creates a new undoable version while respecting the current locks. You can open the output folder or raw metrics for further inspection.
 
-**Token report** writes `data/tokens.txt` using [usage.py](usage.py). It groups editor jobs by source and project ID, including failed or cancelled jobs with recorded usage. Active jobs are skipped. It includes planning, response repairs, visual reviews, and comparisons. Qwen input and output counts come from Ollama. Nomic input is separate. CHORD and Blender use GPU time and memory without generating LLM tokens. The project records zero external API fees. Local electricity and hardware costs are outside the measurement.
+**Token report** writes `data/tokens.txt` using [usage.py](usage.py). It groups editor jobs by source and project ID, including failed or cancelled jobs with recorded usage. Active jobs are skipped. It includes planning, response repairs, visual reviews, and comparisons. Qwen input and output counts come from Ollama. Nomic input is separate. CHORD’s internal CLIP labels are counted separately. Blender renders do not generate text tokens. The project records zero external API fees. Local electricity and hardware costs are outside the measurement.
+
+**CHORD token chart.** Open **Lab → Run details → Performance**. For each fresh extraction, [extract.py](extract.py) counts the CLIP attention mask for three built-in labels. The stock model uses 4 tokens for base color, 3 for normal and 6 for roughness and metalness together. That makes 13 input tokens including start and end markers. The encoder pads each label to 77 positions. Padding, pixels and your English edit request are excluded. This count describes the labels only. Use CHORD time and GPU memory to compare extraction workloads.
+
+Cached edits consume zero new CHORD tokens. Their chart shows the fresh extraction profile for reference. For historical jobs that recorded the matching model and tokenizer revisions, the app reconstructs the count using the stock labels and marks it as estimated. A dash indicates missing data. The raw logs from these earlier runs stay unchanged.
 
 A zero for a skipped language step is meaningful. A dash or `n/a` means the telemetry was unavailable. An editor project can reuse cached CHORD maps. For a fair fresh-processing comparison, use the study data.
 
@@ -308,11 +319,13 @@ Example ratings curate the user's reference library. They are separate from Qwen
 
 ### Study
 
-The dashboard shows planned, finished, valid, failed, pending, and rated trials. Select a metric to compare elapsed time, Qwen tokens, retrieval tokens, peak GPU memory, valid exports, revisions, or human scores. **How do the methods differ?** explains the codes. **Timing and failures** shows stage-level measurements.
+The dashboard shows planned, finished, valid, failed, pending, and rated trials. Select a metric to compare elapsed time, Qwen tokens, retrieval tokens, CHORD tokens (CLIP), peak GPU memory, valid exports, revisions, or human scores. **How do the methods differ?** explains the codes. **Timing and failures** shows stage-level measurements.
 
 On the original laptop, the dashboard reads `evaluation/` and supports resuming studies or rating local renders. In a clean copy, **Course results** reads [results/snapshot.json](results/snapshot.json). The **Report and CSV** button opens the included measurements. That snapshot is read-only and contains no render queue.
 
 ## Study results
+
+The recorded study predates the adaptive metal estimates and updated retrieval filters. The [note retrieval check](results/retrieval_check.json) and steel wall examples in [RAG.md](RAG.md) are separate development checks. They are excluded from the 80 original trials.
 
 **Study ID `5f95c99532` · Full design · Completed on the RTX 4060 Laptop GPU**
 
@@ -330,7 +343,7 @@ Every trial ran fresh CHORD inference and exported a sphere under matched Cycles
 | B3 · Visual review | 16/16 | 92.3 | 3,854 | 23.5 | 10 |
 | B4 · Best pass | 16/16 | 107.8 | 5,811 | 23.5 | 10 |
 
-The medians include fresh estimation and export. A fractional token median comes from averaging the two central values of 16 integer observations.
+The medians include fresh estimation and export. All five workflows ran CHORD once per trial. Across 80 trials the reconstructed total is **1,040 CHORD CLIP tokens** (13 per trial), separate from Qwen and Nomic. A fractional token median comes from averaging the two central values of 16 integer observations.
 
 - **Total work.** The 80 measured trials took 5,872.56 seconds, about 97.9 minutes of active trial time. They consumed 158,223 Qwen input tokens and 15,690 output tokens, or **173,913 Qwen tokens**, plus **1,116 Nomic tokens**.
 - **Setup and recovery.** Initial preparation and two resume checks used an additional 756 Nomic tokens. One interrupted attempt at trial 58 was archived and retried. Its 1,109 Qwen tokens are reported separately. Pauses, setup, and that archived attempt are excluded from the workflow comparisons.
@@ -432,7 +445,7 @@ To replace the shareable measurements after collecting new evidence, run `study_
 | Relative location | Contents | In the ZIP |
 |---|---|---|
 | `assets/` and `demo/` | Original samples, prepared maps, and an example comparison scene | Yes |
-| `results/` | Shareable study summary, 80 trial rows, and read-only dashboard data | Yes |
+| `results/` | Shareable study summary, 80 trial rows, dashboard data, and a separate note retrieval check | Yes |
 | `data/last.json` and `data/projects/<id>/` | Last open project, imported original, working texture, optional mask, settings, and history | No |
 | `data/cache/` | Prepared CHORD estimates by input hash and cached text vectors | No |
 | `data/examples/` | Approved local references with captions, settings, source copies, and renders | No |
@@ -472,7 +485,7 @@ The current system is ready for a course demonstration. A useful next step is to
 - In Live Cycles, change roughness and metalness. The edited render should change while the original stays fixed. Changing geometry should update both sides.
 - Open the rebuilt ZIP in a clean writable directory. Confirm **Lab → Study** shows the recorded results, then open the report and CSV without local projects or private study logs.
 
-The 31 automated tests are included in the project. The additional desktop and real GPU checks were performed separately on the development laptop. Screens from 920 × 640 through 1920 × 1080 were exercised. The clean-package check confirmed that the dashboard could display all 80 results without the private study directory.
+The 41 automated tests are included in the project. The additional desktop and real GPU checks were performed separately on the development laptop. Screens from 920 × 640 through 1920 × 1080 were exercised. The clean-package check confirmed that the dashboard could display all 80 results without the private study directory.
 
 ### Short explanation for a teacher
 

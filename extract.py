@@ -9,6 +9,27 @@ import sys
 from time import perf_counter
 
 
+class ClipTokenMeter:
+    """Observe the actual CLIP input batches without running the tokenizer twice."""
+    def __init__(self, tokenizer):
+        self.tokenizer = tokenizer
+        self.prompts = []
+
+    def __getattr__(self, name):
+        return getattr(self.tokenizer, name)
+
+    def __call__(self, text, *args, **kwargs):
+        encoded = self.tokenizer(text, *args, **kwargs)
+        labels = [text] if isinstance(text, str) else text
+        mask = encoded.get("attention_mask")
+        if self.prompts is None or mask is None or len(mask) != len(labels):
+            self.prompts = None
+        else:
+            for label, row in zip(labels, mask):
+                self.prompts.append({"label": label, "tokens": int(sum(row.tolist())), "slots": len(row)})
+        return encoded
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", required=True, type=Path)
@@ -46,6 +67,8 @@ def main():
     if image.shape[0] != 3:
         raise ValueError("CHORD worker expects an RGB texture.")
     x = v2.Resize((1024, 1024), antialias=True)(image).unsqueeze(0)
+    meter = ClipTokenMeter(model.model.sd.tokenizer)
+    model.model.sd.tokenizer = meter
     torch.cuda.synchronize()
     ready = perf_counter()
     with torch.no_grad(), torch.autocast("cuda"):
@@ -68,6 +91,7 @@ def main():
         "peak_allocated_mib": round(torch.cuda.max_memory_allocated() / 2**20, 1),
         "peak_reserved_mib": round(torch.cuda.max_memory_reserved() / 2**20, 1),
         "initialization_s": round(ready - started, 3), "forward_s": round(inferred - ready, 3),
+        "clip_prompts": meter.prompts or None,
         "inference_size": [1024, 1024], "output_maps": list(outputs), "allocator_limit": 0.93
     }
     (args.out / "chord.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
