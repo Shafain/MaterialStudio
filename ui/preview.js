@@ -43,13 +43,17 @@ async function decode(url){
  return ctx.getImageData(0,0,n,n)
 }
 async function load(payload){
- const tex=await decode(payload.source)
- src.getContext('2d').putImageData(tex,0,0); pix=tex.data
- ready=!!payload.maps.normal
- const input=ready?await Promise.all(planes.map(name=>decode(payload.maps[name]))):[]
+ // Decode the complete set first. Swap all canvases in one paint.
+ const available=!!payload.maps.normal
+ const [tex,input,opacity]=await Promise.all([
+  decode(payload.source),
+  available?Promise.all(planes.map(name=>decode(payload.maps[name]))):[],
+  payload.mask?decode(payload.mask):null
+ ])
+ src.getContext('2d').putImageData(tex,0,0);pix=tex.data;ready=available
  base=ready?input[0].data:pix
  means=payload.means||[.5,0]
- mask=payload.mask?(await decode(payload.mask)).data:null
+ mask=opacity?.data||null
  dx=new Float32Array(n*n);dy=new Float32Array(n*n)
  hx=new Float32Array(n*n);hy=new Float32Array(n*n)
  height=new Float32Array(n*n); rawR=new Float32Array(n*n);rawM=new Float32Array(n*n)
@@ -83,14 +87,14 @@ function drawMap(c,idx){
    const nx=dx[k]*v[2],ny=dy[k]*v[2],nz=Math.sqrt(Math.max(.0001,1-dx[k]*dx[k]-dy[k]*dy[k])),scale=127.5/Math.hypot(nx,ny,nz)
    data.data[o]=127.5+scale*nx;data.data[o+1]=127.5+scale*ny;data.data[o+2]=127.5+scale*nz
   }else{
-   const mono=idx===2?roughAt(k):idx===3?metalAt(k):v[2]>0?height[k]:.5
+   const mono=idx===2?roughAt(k):idx===3?metalAt(k):height[k]
    data.data[o]=data.data[o+1]=data.data[o+2]=255*mono
   }
   data.data[o+3]=255
  }
  ctx.putImageData(data,0,0)
 }
-function draw(project,values,map,frames){
+function draw(project,values,map,frames,split=.5){
  if(!pix)return
  p=project;v=values
  const {shape,angle,view}=p
@@ -102,7 +106,7 @@ function draw(project,values,map,frames){
  }
  const [rough,metal,str,brightness,depth,coat,cr]=v
  const shade=rgba.data;shade.fill(0)
- const rad=angle*Math.PI/180,Lx=Math.sin(rad),Lz=Math.cos(rad),cut=view==='original'?W:view==='split'?W/2:0
+ const rad=angle*Math.PI/180,Lx=Math.sin(rad),Lz=Math.cos(rad),cut=view==='original'?W:view==='split'?clamp(.5+(split-.5)*Math.max(1,canvas.clientWidth*H/(Math.max(1,canvas.clientHeight)*W)))*W:0
  const geom=layout(shape),pix4=[0,0,0]
  for(let i=0;i<geom.length;i+=6){
   const o=geom[i],k=geom[i+4],edited=(o/4)%W>=cut,r=edited?clamp(roughAt(k),.025,1):.65
@@ -140,7 +144,7 @@ function draw(project,values,map,frames){
  const sh=g.createRadialGradient(0,0,5,0,0,249);sh.addColorStop(0,'#030408eb');sh.addColorStop(1,'#02030700')
  g.fillStyle=sh;g.fillRect(-250,-250,500,500);g.restore();g.drawImage(work,0,0)
  if(view==='split'){
-  g.strokeStyle='#e0e7f0c7';g.lineWidth=1.6;g.beginPath();g.moveTo(W/2,8);g.lineTo(W/2,H-16);g.stroke()
+  // The draggable divider is an accessible range control above both preview modes.
   g.font='500 21px Segoe UI,sans-serif';g.fillStyle='#eef2f8';g.textAlign='center';g.fillText('Original',98,45);g.fillText('Edited',W-98,45)
  }
 }

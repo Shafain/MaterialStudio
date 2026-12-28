@@ -22,8 +22,11 @@ from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings, QWebEngi
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebChannel import QWebChannel
 
-import training
-from engine import job_path, run_job, recent
+import guidance
+import references
+import workflows
+from cycles_preview import Preview
+from engine import approve, job_path, run_job, recent
 from projects import (ROOT, DATA, JOBS, PRESETS, Project, new_project, payload, read_project,
                       set_mask, shelf, encoded)
 from runtime import blender_path, load
@@ -47,7 +50,7 @@ def reveal(path):
 
 
 def open_result(p, target, job):
-    local = {"dataset":training.EXAMPLES, "training":training.ADAPTERS, "study":ROOT/"evaluation"}
+    local = {"examples":references.EXAMPLES, "study":ROOT/"evaluation", "recorded":ROOT/"results"}
     if target in local:
         local[target].mkdir(exist_ok=True,parents=True)
         reveal(local[target])
@@ -71,14 +74,59 @@ def open_result(p, target, job):
         reveal(selected/"export" if (selected/"export").is_dir() else selected)
 
 
-def last_study():
-    files = sorted((ROOT/"evaluation").glob("*/summary.json"),key=lambda p:p.stat().st_mtime)
-    return load(files[-1]) if files else {}
+def last_study(key=""):
+    import benchmark
+    files=sorted((ROOT/"evaluation").glob("*/state.json"),key=lambda p:p.stat().st_mtime,reverse=True)
+    states=[load(f) for f in files]
+    for state in states:
+        if state["status"]!="running":
+            continue
+        # The OS releases the lock after an unclean close. Check all listed studies.
+        import msvcrt
+        try:
+            with (benchmark.study_folder(state["key"])/".study.lock").open("a+b") as gate:
+                gate.seek(0)
+                msvcrt.locking(gate.fileno(),msvcrt.LK_NBLCK,1)
+                state["status"]="interrupted"
+        except OSError:
+            pass
+    snapshot=ROOT/"results"/"snapshot.json"
+    if snapshot.is_file():
+        data=load(snapshot)
+        # When the original study is here, use its live ratings instead of duplicating it.
+        if not any(s["key"]==data.get("origin") for s in states):
+            states.append(dict(key="recorded",profile=data["profile"],status="recorded",
+                               planned=data["planned"],preparation=data["preparation"]))
+    if not states:
+        return {"list":[]}
+    current=next((s for s in states if s["key"]==key),states[0])
+    if current["key"]=="recorded":
+        return {"list":states,"current":current,"results":data["summary"],"ratings":data["ratings"]}
+    folder=benchmark.study_folder(current["key"])
+    summary=folder/"summary.json"
+    return {"list":states,"current":current,"results":load(summary) if summary.is_file() else {},
+            "ratings":benchmark.human_summary(folder)}
+
+
+def gpu_status():
+    import pynvml as nv
+    try:
+        nv.nvmlInit()
+        try:
+            mem=nv.nvmlDeviceGetMemoryInfo(nv.nvmlDeviceGetHandleByIndex(0))
+            return {"free":round(mem.free/2**20),"total":round(mem.total/2**20)}
+        finally:
+            nv.nvmlShutdown()
+    except nv.NVMLError:
+        return {}
 
 
 def response(p, full=True):
     info = payload(p) if full else {}
-    info.update(jobs=recent(p.id),training=training.status(),study=last_study())
+    preset = p.stack[p.at].p
+    hint = (PRESETS[preset][0] if preset >= 0 else "") + " " + p.name
+    info.update(jobs=recent(p.id),references=references.library(),study=last_study(),gpu=gpu_status(),
+                category=guidance.category(p.stack[p.at].prompt or p.prompt,hint),workflows=workflows.CHOICES)
     if full:
         info.update(projects=shelf(), presets=PRESETS)
     return info
@@ -88,12 +136,81 @@ class Bridge(QObject):
     result = Signal(str)
     progress = Signal(str)
     failed = Signal(str)
+    proposal = Signal(str)
+    frame = Signal(str)
 
     def __init__(self, window):
         super().__init__(window)
         self.window = window
         self.busy = False
         self.current = None
+        self.action=""
+        self.preview=Preview(self.frame.emit)
+        self.answered=threading.Event()
+        self.paused=threading.Event()
+        self.answer=None
+
+    @Slot(result=str)
+    def getGPU(self):
+        return json.dumps(gpu_status())
+
+    @Slot(str,result=str)
+    def detectCategory(self,raw):
+        data=json.loads(raw)
+        return guidance.category(data["caption"],data["fallback"])
+
+    @Slot(str,result=str)
+    def getStudy(self,key):
+        return json.dumps(last_study(key))
+
+    @Slot(str,result=str)
+    def rate(self,raw):
+        import benchmark
+        try:
+            args=json.loads(raw)
+            folder=benchmark.study_folder(args["study"])
+            return json.dumps(benchmark.next_rating(folder,args["reviewer"],args.get("answer")))
+        except Exception as exc:
+            return json.dumps({"error":str(exc)})
+
+    @Slot(str)
+    def pauseStudy(self,key):
+        import benchmark
+        if self.busy and self.action=="benchmark":
+            self.paused.set()
+        elif key:
+            folder=benchmark.study_folder(key)
+            if load(folder/"state.json").get("status")=="running":
+                (folder/"pause.request").touch()
+
+    @Slot(str)
+    def trace(self,raw):
+        if not raw:
+            self.preview.stop()
+            return
+        data=json.loads(raw)
+        try:
+            p=Project.model_validate(data["project"])
+            if self.busy or p.id!=self.current or not p.available():
+                raise ValueError("Generate the PBR maps before starting Cycles.")
+            self.preview.submit(p,data["key"])
+        except Exception as exc:
+            self.frame.emit(json.dumps({"error":str(exc),"key":data["key"]}))
+
+    def confirm_plan(self,plan):
+        self.answer=None
+        self.answered.clear()
+        self.proposal.emit(json.dumps(plan))
+        self.answered.wait()
+        return self.answer
+
+    @Slot(str)
+    def decide(self,raw):
+        if self.busy and self.action=="suggest":
+            self.answer=json.loads(raw)
+            self.answered.set()
+
+
 
     def issue(self, e):
         with (DATA / "errors.log").open("a",encoding="utf-8") as log:
@@ -123,6 +240,8 @@ class Bridge(QObject):
             if action=="open":
                 open_result(project,req["target"],req.get("job",""))
                 return
+            self.action=action
+            self.paused.clear()
             if action in ("upload","mask"):
                 label = "Import a texture" if action=="upload" else "Select metalness mask (white edits, black keeps original)"
                 file,_=QFileDialog.getOpenFileName(self.window,label,"",
@@ -131,6 +250,8 @@ class Bridge(QObject):
                     self.result.emit('{"cancelled":true}')
                     return
                 req["input"]=Path(file)
+                self.progress.emit("Preparing texture" if action=="upload" else "Loading mask")
+            self.preview.stop()
             self.busy=True
             threading.Thread(target=self.work,args=(req,project),daemon=False).start()
         except Exception as e:
@@ -140,33 +261,49 @@ class Bridge(QObject):
     def work(self, req, p):
         action=req["action"]
         try:
-            info={}
+            self.preview.stop(wait=True)
+            saved=None
             job=None
+            warning=None
             if action=="upload":
                 p=new_project(req["input"])
+                try:
+                    job=run_job("extract",p,{},self.progress.emit)
+                except Exception as exc:
+                    # Keep the imported draft available for a retry.
+                    warning=str(exc)[:800]
             elif action=="mask":
                 set_mask(p,req["input"])
             elif action=="project":
                 p=read_project(req["key"])
                 p.save()
             elif action in ("extract","suggest","export"):
-                job=run_job(action,p,req.get("options",{}),self.progress.emit)
+                job=run_job(action,p,req.get("options",{}),self.progress.emit,
+                            self.confirm_plan if action=="suggest" else None)
             elif action=="approve":
-                training.approve(p,req["caption"])
-            elif action=="train":
-                training.train(self.progress.emit)
-            elif action=="adapter":
-                training.activate(req["name"])
+                saved=approve(p,req["caption"],req["category"],req["rating"],self.progress.emit)
+            elif action=="reference":
+                references.set_enabled(req["key"],req["enabled"])
+                saved=req["key"]
             elif action=="benchmark":
                 import benchmark
-                benchmark.execute(self.progress.emit)
+                def update(text):
+                    self.progress.emit("Preparing study" if text.startswith("Study folder ") else text)
+                benchmark.execute(update,req.get("profile","full"),
+                                  resume=req.get("resume"),stop=self.paused.is_set)
             elif action not in ("init","refresh"):
                 raise ValueError("Unsupported action.")
             self.current=p.id
             info=response(p)
+            if warning:
+                info["warning"]=warning
+            if saved:
+                info["reference"]=saved
             if job:
                 report=load(job/"metrics.json")
                 info["job"]=job.name
+                if report["status"]=="cancelled":
+                    action="dismissPlan"
                 if report.get("preview"):
                     info["comparison"]=encoded(job/report["preview"],1400)
             info["action"]=action
@@ -186,7 +323,6 @@ class Studio(QMainWindow):
         super().__init__()
         DATA.mkdir(parents=True,exist_ok=True)
         self.setWindowTitle("Material Studio")
-        self.setWindowIcon(QIcon(str(ROOT/"ui/logo.svg")))
         self.setMinimumSize(920,640)
         bounds=QApplication.primaryScreen().availableGeometry()
         self.resize(min(bounds.width()-40,1440), min(bounds.height()-60,955))
@@ -195,7 +331,8 @@ class Studio(QMainWindow):
         self.setCentralWidget(self.view)
         self.profile=QWebEngineProfile(self.view)
         self.page=StudioPage(self.profile,self.view)
-        self.page.setBackgroundColor(Qt.GlobalColor.black)
+        from PySide6.QtGui import QColor
+        self.page.setBackgroundColor(QColor("#14171c"))
         self.view.setPage(self.page)
         self.bridge=Bridge(self)
         self.channel=QWebChannel(self.page)
@@ -212,12 +349,18 @@ class Studio(QMainWindow):
             QMessageBox.information(self,"Material Studio","Let the active local job finish before closing.")
             event.ignore()
             return
+        self.bridge.preview.stop(wait=True)
         super().closeEvent(event)
 
 
 def main():
+    if sys.platform == "win32":
+        # Give this process its own taskbar group, independent of the Python launcher.
+        from ctypes import windll
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("MaterialStudio.Desktop")
     app=QApplication(sys.argv)
     app.setApplicationName("Material Studio")
+    app.setWindowIcon(QIcon(str(ROOT/"ui/logo.ico")))
     window=Studio()
     window.showMaximized()
     sys.exit(app.exec())

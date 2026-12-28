@@ -1,38 +1,48 @@
 [
   {
     "id": "wet-film",
+    "intents": ["wet"],
+    "avoid": ["matte"],
     "source": "Blender Principled BSDF + project preset",
     "text": "For wet, rain-soaked, damp or lacquered surfaces use a thin glossy coat. Keep stone nonmetallic. Try coat_weight 0.35-0.65, coat_roughness 0.11-0.23 and roughness 0.2-0.38. Keep enough variation to see the grain."
   },
   {
     "id": "matte",
+    "intents": ["matte", "dry"],
+    "avoid": ["wet"],
     "source": "Blender Principled BSDF + project preset",
     "text": "Dry, weathered and matte finishes have broader highlights. Try raising roughness to 0.65-0.9 and reducing coat_weight to zero. Preserve contrast in the underlying pattern."
   },
   {
     "id": "polish",
+    "intents": ["polish"],
+    "avoid": ["wet"],
     "source": "Blender Principled BSDF + project preset",
     "text": "Smooth or polished surfaces have sharper reflections. Lower roughness to 0.12-0.32. Polishing does not change metal classification. Keep color_gain near 1 for faithful albedo."
   },
   {
     "id": "dielectric",
+    "categories": ["Stone", "Asphalt", "Fabric", "Leather", "Wood", "Plastic"],
     "source": "Adobe PBR Guide 2",
     "text": "Stone, concrete, fabric, leather, wood, moss, clay and brick are nonmetals. Choose metalness 0 for these materials even when wet or polished. Their highlights are controlled by roughness and surface layers."
   },
   {
     "id": "metal-mask",
+    "categories": ["Metal", "Other"],
     "source": "Adobe PBR Guide 2",
     "text": "Paint, rust and dirt on an iron wall, steel panel or metal object should not become metallic. Preserve the spatial metalness mask on mixed or painted surfaces. Only choose metalness 1 for uniformly exposed metal."
   },
   {
     "id": "detail",
+    "intents": ["detail"],
     "source": "Blender Principled BSDF + project preset",
     "text": "Retain existing cracks, grooves, raised details, grain and seams by keeping normal_strength near 1. Use 1.05-1.25 to emphasize gentle relief. Preserving the original base color uses color_gain 1."
   },
   {
     "id": "base-color",
+    "intents": ["darken", "brighten"],
     "source": "Adobe PBR Guide 2",
-    "text": "Base color stores material color, excluding scene highlights and cast shadows. Avoid large global changes. Apply a small linear-light gain below 1 when darkening is explicitly requested."
+    "text": "Base color excludes scene highlights and cast shadows. Preserve the existing gain unless a change is requested. For a darker finish reduce color_gain relative to its starting value. To brighten it increase color_gain slightly. Avoid clipping highlights."
   },
   {
     "id": "coat",
@@ -41,7 +51,38 @@
   },
   {
     "id": "woven-fabric",
+    "categories": ["Fabric"],
     "source": "Project textile study",
     "text": "Woven textiles, cloaks and fabric are dielectric. For a dark coated twill or rain cape keep the weave visible with normal_strength 1.1 to 1.4, try roughness 0.28 to 0.44, coat_weight 0.32 to 0.55 and coat_roughness 0.18 to 0.28. Keep dry cotton and wool matte."
+  },
+  {
+    "id": "unpainted-metal",
+    "categories": ["Metal"],
+    "source": "Project metal presets",
+    "text": "For bare metal or a metallic wall use metalness near 1. Lower roughness to sharpen reflected shapes. Brushed metal retains a directional grain. Check the estimated mask before treating an entire surface as bare metal."
+  },
+  {
+    "id": "road-asphalt",
+    "categories": ["Asphalt"],
+    "source": "Project surface guidance",
+    "text": "Asphalt is a nonmetal with fine aggregate. For a dry road start near roughness 0.8, no coat and moderate normal detail. For damp tarmac add a thin reflective coat and keep the pebbled texture."
+  },
+  {
+    "id": "natural-stone",
+    "categories": ["Stone"],
+    "source": "Project surface guidance",
+    "text": "On natural rock keep metalness zero. A dry stone face has uneven high roughness, granular normals and little or no clear coat. Polished marble can reflect light while retaining its vein pattern."
+  },
+  {
+    "id": "leather-grain",
+    "categories": ["Leather"],
+    "source": "Project leather preset",
+    "text": "Leather has pores and creases. Maintain normal strength near 1 and zero metalness. A satin leather finish has a broad base reflection and a smoother coat. Reduce linear color gain for a darker finish."
+  },
+  {
+    "id": "wood-grain",
+    "categories": ["Wood"],
+    "source": "Project wood preset",
+    "text": "Wood grain should stay visible through a varnish. Use nonmetallic shading. A satin varnish adds a softened coat reflection without erasing fine grain or changing the base color."
   }
 ]

@@ -7,6 +7,5 @@ __pycache__/
 runs/
 evaluation/
 data/
-.training/
 .ruff_cache/
 *.tmp

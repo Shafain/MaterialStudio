@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from materials import CHANNELS, MAPS, height_from_normal, prepare_input, sha256
 from runtime import ROOT, chord_root, dump, load, subprocess_log
+from workflows import Mode, VERSION
 
 ASSETS = ROOT / "assets"
 DATA = ROOT / "data"
@@ -78,7 +79,8 @@ class Project(BaseModel):
     lock: list[bool] = Field(default_factory=lambda: [False]*7, min_length=7, max_length=7)
     shape: int = Field(ge=0, le=2, default=0)
     angle: int = Field(ge=-120, le=120, default=-31)
-    mode: Literal["B1", "B2", "LORA"] = "B2"
+    workflow_version: int = VERSION
+    mode: Mode = "B4"
     rough: Literal["detail", "uniform"] = "detail"
     metal: Literal["uniform", "mask", "custom"] = "uniform"
     view: Literal["original", "edited", "split"] = "edited"
@@ -117,7 +119,11 @@ def read_project(key):
         raise ValueError("Invalid project ID.")
     saved = PROJECTS / key / "project.json"
     if saved.is_file():
-        project = Project.model_validate(load(saved))
+        state = load(saved)
+        # Previously B2 meant the complete visual workflow. Keep old histories intact.
+        if "workflow_version" not in state:
+            state["mode"] = "B1" if state.get("mode") == "B1" else "B4"
+        project = Project.model_validate(state)
         if project.id != key or project.at >= len(project.stack):
             raise ValueError("Invalid project history.")
         return project
@@ -164,7 +170,9 @@ def shelf():
     for key in list(SAMPLES) + sorted(x.name for x in PROJECTS.glob("*/") if x.name not in SAMPLES):
         try:
             p = read_project(key)
-            items.append(dict(id=key, name=p.name, file=p.file, image=encoded(p.source, 210),
+            # Show the same source as Presets for built-in materials, and bound custom previews.
+            thumbnail = p.source.as_uri() if key in SAMPLES else encoded(p.source, 448)
+            items.append(dict(id=key, name=p.name, file=p.file, image=thumbnail,
                               sample=key in SAMPLES, method=p.stack[p.at].title))
         except (OSError, ValueError, IndexError, KeyError):
             continue
@@ -251,13 +259,15 @@ def bake(p, mat, folder, side):
     else:
         metal.fill(mat.metalness)
     save("metalness", metal)
-    n = read(raw/"normal.png", "RGB")*2-1
+    # Bump strength is independent of the tangent normal slider in the editor.
+    original_normal = read(raw/"normal.png", "RGB")
+    save("height", height_from_normal(original_normal), 16)
+    n = original_normal*2-1
     n[:, :, :2] *= mat.normal_strength
     n[:, :, 2] = np.maximum(n[:, :, 2], .0001)
     n /= np.maximum(np.linalg.norm(n,axis=2,keepdims=True), .00001)
     normal = n*.5+.5
     save("normal", normal)
-    save("height", height_from_normal(normal), 16)
     for name in MAPS:
         with Image.open(folder/(name+".png")) as im:
             if im.size != size:

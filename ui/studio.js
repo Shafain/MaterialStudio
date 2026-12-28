@@ -21,7 +21,8 @@ const names=['Roughness','Metalness','Normal strength','Brightness','Height','Cl
 const maps=['Base color','Normal','Roughness','Metalness','Height']
 const patterns=['marble','leather','nickel','walnut','canvas','steel','concrete','plastic']
 const copy=structuredClone
-let proj, library, catalog, bridge, timer, busy=false, ready=false, selected, output, runs=[], training={}, study={}
+let proj, library, catalog, bridge, timer, busy=false, ready=false, selected, output, runs=[], refs={}, study={}
+let workflows={},category,approvalContext,focusRef
 let page='edit',pane='props',view='edited',map=-1,pending=false,started=0
 const current=()=>proj.stack[proj.at]
 const message=text=>q('status').textContent=text
@@ -49,7 +50,130 @@ const fields=names.map((name,i)=>{
  pad.onclick=()=>{proj.lock[i]=!proj.lock[i];message(name+(proj.lock[i]?' protected from suggestions and presets':' unlocked'));sync()}
  return {input,out,pad}
 })
-let pendingEdit=null
+let pendingEdit=null,sceneExport=null,hardware={}
+let traceOn=false,frameTicket=0,lastKey='',delayTrace,hasFrame=false
+const divider=()=>Number(q('slider').value)/100
+function showSplit(){
+ const left=view==='original'?100:view==='edited'?0:divider()*100
+ const clip=q('traced').classList.contains('zoomed')?25+left/2:left
+ q('before').style.clipPath=view==='edited'?'inset(0 100% 0 0)':view==='original'?'none':'inset(0 '+(100-clip)+'% 0 0)'
+ q('splitline').style.left=left+'%'
+ q('splitlabels').hidden=q('splitline').hidden=q('slider').hidden=map>=0||view!=='split'
+}
+function finishTrace(keepImage=false){
+ clearTimeout(delayTrace);lastKey='';frameTicket++
+ if(traceOn&&bridge)bridge.trace('')
+ traceOn=false;hasFrame=false
+ q('trace').setAttribute('aria-pressed','false')
+ if(keepImage)return
+ q('traced').hidden=q('zoom').hidden=true
+ q('traced').classList.remove('zoomed')
+ q('tracestatus').textContent='Fast preview'
+}
+function updateTrace(){
+ showSplit()
+ q('tracebar').hidden=map>=0
+ q('traced').hidden=!hasFrame||map>=0
+ q('trace').disabled=!ready
+ if(!traceOn||!ready||map>=0||page!=='edit'||busy)return
+ const values=(pendingEdit||current()).v
+ const key=JSON.stringify([proj.id,proj.angle,proj.shape,proj.metal,proj.rough,values])
+ if(key===lastKey)return
+ lastKey=key
+ const ticket=++frameTicket
+ clearTimeout(delayTrace)
+ q('tracestatus').textContent='Updating…'
+ delayTrace=setTimeout(()=>{
+  if(ticket!==frameTicket)return
+  const snapshot=copy(proj)
+  snapshot.stack[snapshot.at].v=[...values]
+  bridge.trace(JSON.stringify({project:snapshot,key:ticket}))
+ },240)
+}
+async function traceResult(raw){
+ const data=JSON.parse(raw)
+ if(!traceOn||data.key!==frameTicket)return
+ if(data.error){finishTrace();message('Cycles · '+data.error);return}
+ const pics=await Promise.all([data.before,data.after].map(async url=>{
+  const image=new Image();image.src=url;await image.decode();return image
+ }))
+ if(!traceOn||data.key!==frameTicket)return
+ q('before').src=pics[0].src;q('after').src=pics[1].src
+ hasFrame=true;q('traced').hidden=map>=0;q('zoom').hidden=false
+ q('tracestatus').textContent='OptiX · '+data.seconds.toFixed(1)+' s'
+ showSplit()
+}
+q('slider').oninput=updateStage
+q('trace').onclick=()=>{
+ if(traceOn){finishTrace();updateStage();return}
+ traceOn=true;q('trace').setAttribute('aria-pressed','true')
+ q('zoom').textContent='Zoom 2×'
+ if(view==='edited'){view='split';save()}
+ updateStage()
+}
+q('zoom').onclick=()=>{
+ const zoom=q('traced').classList.toggle('zoomed')
+ q('zoom').textContent=zoom?'Fit':'Zoom 2×';showSplit()
+}
+
+function showProposal(raw){
+ const plan=JSON.parse(raw),dialog=q('plan')
+ clearInterval(timer);q('wait').close()
+ q('planrequest').textContent=plan.request
+ q('planwhy').textContent=plan.observation
+ q('warnings').textContent=plan.guidance.warnings.join(' ')
+ options(q('kind'),plan.categories.map(k=>[k,k]),plan.guidance.category)
+ q('intents').textContent=plan.guidance.intents.join(' · ')||'Custom edit'
+ const fields=q('targets'),inputs=[]
+ fields.replaceChildren()
+ keys.forEach((key,i)=>{
+  const locked=Object.hasOwn(plan.locked,key),tr=fields.insertRow()
+  const name=tr.insertCell()
+  name.textContent=names[i]+(locked?' · Locked':'')
+  const rule=plan.guidance.bounds[key]
+  if(rule)paragraph(name,rule.reason,'muted')
+  tr.insertCell().textContent=num(plan.initial[key])
+  const el=document.createElement('input');el.type='number';el.step='any';el.min=limit[i][0];el.max=limit[i][1]
+  el.required=true;el.disabled=locked;el.value=Number(plan.proposed[key].toFixed(4))
+  el.setAttribute('aria-label','Proposed '+names[i]);inputs.push([el,key,el.value])
+  if(!locked&&plan.proposed[key]!==plan.initial[key])tr.className='changed'
+  tr.insertCell().append(el)
+ })
+ const refs=q('planrefs'),examples=[]
+ refs.replaceChildren();q('plansources').hidden=!(plan.rules.length+plan.examples.length)
+ q('plansources').open=!!plan.examples.length
+ for(const item of plan.examples){
+  const lab=document.createElement('label'),check=document.createElement('input')
+  check.type='checkbox';check.checked=true;lab.className='option'
+  check.onchange=dirty;examples.push([check,item.id])
+  lab.append(check,document.createTextNode(item.category+' · '+item.caption));refs.append(lab)
+ }
+ for(const note of plan.rules)paragraph(refs,note.text,'rule')
+ function dirty(){
+  const change=q('kind').value!==plan.guidance.category||examples.some(([el])=>!el.checked)
+  q('proceed').disabled=change;q('replan').hidden=!change
+  q('warnings').textContent=change?'Update the suggestion to use the new material or references. This resets manual edits in this plan.':plan.guidance.warnings.join(' ')
+ }
+ function reply(data){
+  dialog.close();working(data.action==='cancel'?'Closing plan':data.action==='replan'?'Updating suggestion':'Applying approved settings')
+  bridge.decide(JSON.stringify(data))
+ }
+ q('kind').onchange=dirty;dirty()
+ q('proceed').textContent=plan.visual?'Apply and review':'Apply settings'
+ q('proceed').onclick=()=>{
+  const material={...plan.proposed}
+  for(const [el,key,original] of inputs){
+   if(!el.reportValidity())return
+   if(el.value!==original)material[key]=el.valueAsNumber
+  }
+  reply({action:'apply',material})
+ }
+ q('replan').onclick=()=>reply({action:'replan',category:q('kind').value,exclude:examples.filter(([b])=>!b.checked).map(([,id])=>id)})
+ q('planback').onclick=()=>reply({action:'cancel'})
+ dialog.oncancel=e=>{e.preventDefault();reply({action:'cancel'})}
+ dialog.showModal();dialog.scrollTop=0
+}
+
 
 
 function box(text,confirm=null,label="OK"){
@@ -60,12 +184,24 @@ function box(text,confirm=null,label="OK"){
 }
 q('no').onclick=()=>q('alert').close()
 q('wait').oncancel=e=>e.preventDefault()
+let picking=false,loadingDelay,loadLabel,studying=false
+function checkGPU(){
+ if(!bridge)return
+ bridge.getGPU(raw=>{
+  hardware=JSON.parse(raw)
+  const info=hardware.total?num(hardware.free)+' of '+num(hardware.total)+' MiB free':''
+  q('hardware').textContent=info?'GPU · '+info:'Local workspace'
+  q('gpu').textContent=info?'At last check · '+info+' on the GPU':'One GPU stage at a time'
+ })
+}
 function working(label){
- busy=!!label;clearInterval(timer)
+ clearTimeout(loadingDelay);loadingDelay=undefined;picking=false
+ if(!label&&studying){studying=false;studyPanel.busy(false);studyPanel.refresh('')}
+ busy=!!label;clearInterval(timer);root.inert=false
  if(busy){
   q('busy').textContent=label;started=Date.now();q('elapsed').textContent='Starting…'
   timer=setInterval(()=>{q('elapsed').textContent=((Date.now()-started)/1000).toFixed(0)+' seconds elapsed'},1000)
-  q('wait').showModal()
+  if(!q('wait').open)q('wait').showModal()
  }else q('wait').close()
 }
 function save(){
@@ -78,15 +214,25 @@ function request(action,extra={}){
  if(busy)return
  const msg={init:"Opening Material Studio",project:"Opening project",upload:"Loading texture",mask:"Loading mask",
    extract:"Generating PBR maps",suggest:"Starting AI review",export:"Preparing export",benchmark:"Preparing study",
-   approve:"Recording approved example",train:"Loading local Qwen3.5 2B",adapter:"Selecting adapter"}[action]
- if(msg)working(msg)
+   approve:"Saving approved example",reference:"Updating example library"}[action]
+ if(msg){
+  picking=['upload','mask'].includes(action)
+  if(!picking)finishTrace()
+  if(action==='benchmark'){
+   studying=busy=true
+   studyPanel.busy(true,extra.resume)
+   message('The study will save each trial as it finishes.')
+  }else if(picking)busy=true
+  else working(msg)
+ }
  bridge.request(JSON.stringify({action,project:proj,...extra}))
 }
 function updateStage(){
+ updateTrace()
  all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)))
  if(!pending){
   pending=true;requestAnimationFrame(()=>{
-   pending=false;if(proj&&page==='edit')preview.draw(proj,(pendingEdit||current()).v,map,frames)
+   pending=false;if(proj&&page==='edit')preview.draw({...proj,view},(pendingEdit||current()).v,map,frames,divider())
   })
  }
 }
@@ -118,7 +264,12 @@ function grid(){
   btn.className='tile';caption.className='caption';sub.className='muted'
   picture.src=isPreset?'../assets/'+patterns[i]+'.png':item.image;picture.alt=''
   title.textContent=isPreset?item[0]:item.name
-  sub.textContent=isPreset?'Roughness '+item[1][0].toFixed(2):(item.sample?'Sample':'Project')+' · '+(item.id===proj.id?current().title:item.method)
+  if(isPreset)sub.textContent='Roughness '+item[1][0].toFixed(2)
+  else{
+   const kind=item.sample?'Sample':'Project'
+   const detail=item.id===proj.id?current().title:item.method
+   sub.textContent=detail.startsWith(kind+' · ')?detail:kind+' · '+detail
+  }
   btn.setAttribute('aria-pressed',String(isPreset?i===current().p:item.id===proj.id))
   btn.onclick=()=>{
    if(isPreset)apply(i,item[1],false,'Preset · '+item[0])
@@ -141,61 +292,230 @@ function paragraph(el,text,cls='lab-note'){
  const node=document.createElement('div');node.className=cls;node.textContent=text;el.append(node)
 }
 const num=x=>x==null?'—':x.toLocaleString()
+const keys=['roughness','metalness','normal_strength','color_gain','height','coat_weight','coat_roughness']
+const fieldTitle=k=>names[keys.indexOf(k)]||k
+function showPass(r,item){
+ q('passname').textContent='Pass '+item.pass+(r.selected_pass===item.pass?' · Selected':'')
+ q('passimage').hidden=!item.image
+ if(item.image)q('passimage').src=item.image
+ const el=q('passdetails');el.replaceChildren()
+ const cues=Object.entries(item.checks||{})
+ if(cues.length)paragraph(el,cues.map(([name,ok])=>name+' · '+(ok?'met':'missed')).join('   /   '))
+ if(item.scores){
+  const m=item.scores
+  paragraph(el,'Qwen scores out of 5 · Request '+m.adherence+' · Plausibility '+m.plausibility+' · Detail '+m.detail)
+ }
+ if(item.observation)paragraph(el,item.observation,'muted')
+ table(el,keys.map((k,i)=>[names[i],item.material[k].toFixed(2)]))
+ q('usepass').onclick=()=>{
+  const v=keys.map((key,i)=>proj.lock[i]?current().v[i]:item.material[key])
+  q('inspect').close();page='edit';pane='props';map=-1;view='edited'
+  commit({p:current().p,v,base:[...v],ai:true,title:'Restored pass '+item.pass,job:r.id,prompt:r.request})
+ }
+ q('inspect').showModal()
+}
+q('closepass').onclick=()=>q('inspect').close()
+function passes(r){
+ const el=q('passes')
+ if(!r.passes?.length)return
+ const head=document.createElement('h4')
+ head.className='divider';head.textContent='Cycles passes';el.append(head)
+ const group=document.createElement('div');group.className='pass-grid'
+ for(const item of r.passes){
+  const b=document.createElement('button'),title=document.createElement('strong')
+  const chosen=item.pass===r.selected_pass
+  b.className='candidate';b.setAttribute('aria-pressed',String(chosen))
+  if(item.image){
+   const pic=new Image();pic.src=item.image;pic.alt='';b.append(pic)
+  }
+  title.textContent='Pass '+item.pass+(chosen?' · Selected':'')
+  b.append(title)
+  const tag=document.createElement('span');tag.className='muted'
+  const checks=Object.values(item.checks||{})
+  tag.textContent=[checks.length?checks.filter(Boolean).length+'/'+checks.length+' checks':'',
+    item.points!=null?'Qwen '+item.points+'/20':'View settings'].filter(Boolean).join(' · ')
+  b.append(tag);b.onclick=()=>showPass(r,item)
+  group.append(b)
+ }
+ el.append(group)
+ const kept=r.passes.find(item=>item.pass===r.selected_pass)
+ const matched=Object.entries(kept?.checks||{}).filter(([,ok])=>ok).map(([key])=>key)
+ if(kept&&matched.length)paragraph(el,'Pass '+kept.pass+' matched '+matched.join(', ')+'.')
+ paragraph(el,[r.selection_reason,r.stop_reason].filter(Boolean).join(' · '),'muted')
+ if(r.comparison_note){
+  const d=detailBox(el,'Qwen assessment')
+  paragraph(d,'These automatic scores can disagree with the finish checks. Inspect the renders before approving.','muted')
+  paragraph(d,r.comparison_note)
+ }
+ if(r.comparison_error)paragraph(el,r.comparison_error)
+}
+function detailBox(el,title,opened=false){
+ const d=document.createElement('details'),sum=document.createElement('summary')
+ sum.innerHTML=title+icon('down');d.open=opened;d.append(sum);el.append(d)
+ return d
+}
 function viewRun(){
  const r=runs.find(x=>x.id===q('runs').value)
  selected=r
  const metrics=q('metrics'),rules=q('rules')
- metrics.replaceChildren();rules.replaceChildren()
+ metrics.replaceChildren();rules.replaceChildren();q('passes').replaceChildren()
+ q('timing').replaceChildren();q('runtext').replaceChildren();q('changetable').replaceChildren()
+ q('noruns').hidden=!!r;q('runbody').hidden=!r
  const active=r&&r.status==='complete'
  all('[data-screen=lab] [data-open]').filter(b=>['result','scene','metrics'].includes(b.dataset.open))
    .forEach(b=>b.hidden=!r||(b.dataset.open==='scene'&&!(active&&r.include?.[0])))
  if(!r){paragraph(metrics,'Run an AI suggestion or export to record measurements.');return}
  const t=r.token_usage||{}
- table(metrics,[['Elapsed',r.elapsed_s+' s'],['Peak device VRAM',num(r.peak_device_mib)+' MiB'],
-  ['CHORD',r.cached?'Cached':'Fresh'],['Input / output',num(t.input_tokens)+' / '+num(t.output_tokens)],
-  ['Embedding tokens',num(t.embedding_input_tokens)],['Corrections',r.revisions],['State',r.status]])
- if(r.error)paragraph(metrics,r.error)
- if(r.observation)paragraph(metrics,r.observation)
- if(r.retrieved?.length){
-  const head=document.createElement('h4');head.textContent='Retrieved shader notes';rules.append(head)
-  for(const note of r.retrieved){
+ const group=document.createElement('div');group.className='metric-grid'
+ for(const [name,val] of [['Elapsed',num(r.elapsed_s)+' s'],['Peak GPU memory',num(r.peak_device_mib)+' MiB'],
+  ['CHORD',r.cached?'Cached':'Fresh'],['Qwen in / out',num(t.input_tokens)+' / '+num(t.output_tokens)],
+  ['Nomic tokens',num(t.embedding_input_tokens)],['Corrections',r.revisions]]){
+  const el=document.createElement('div'),v=document.createElement('b')
+  el.className='metric';el.textContent=name;v.textContent=val;el.append(v);group.append(el)
+ }
+ metrics.append(group)
+ q('runheading').textContent=r.label
+ const help={B1:'A single suggestion from Qwen.',B2:'Qwen used retrieved references for one suggestion.',B3:'Qwen checked the render and kept the last distinct pass.',B4:'Qwen reviewed the render. Request checks and visual scores guide the selection.',ALL:'Qwen received the full shader guide.'}
+ q('runstatus').textContent=r.review_error?'Partial review':r.status
+ const desc=q('runtext'),diff=q('changetable')
+ if(help[r.method])paragraph(desc,help[r.method],'muted')
+ if(r.request)paragraph(desc,r.request,'quote')
+ if(r.status==='cancelled')paragraph(desc,'You closed the suggestion without applying it. Your material stayed the same.','muted')
+ if(r.error||r.review_error)paragraph(desc,r.error||'Using a saved pass after an interrupted review. '+r.review_error,'notice')
+ if(r.observation)paragraph(desc,r.observation,'lab-note')
+ if(r.comparison_image&&!r.passes?.length){
+  const img=new Image();img.alt='Original and edited material';img.src=r.comparison_image;img.className='full gap';desc.append(img)
+ }
+ if(r.action==='extract'){
+  paragraph(desc,'CHORD estimated the base color, normal, roughness and metalness maps.','lab-note')
+  if(r.estimated)table(diff,[['Estimated roughness',num(r.estimated.roughness)],['Estimated metalness',num(r.estimated.metalness)]])
+ }else if(r.material){
+  const showBase=r.action==='suggest'&&r.initial
+  const auto=showBase&&r.automatic_proposal
+  table(diff,[['Setting',...(showBase?['Start']:[]),...(auto?['AI plan']:[]),'Result'],...keys.map((k,i)=>[names[i],...(showBase?[num(r.initial[k])]:[]),...(auto?[num(auto[k])]:[]),num(r.material[k])])])
+  const manual=Object.entries(r.manual_overrides||{})
+  if(manual.length)paragraph(diff,'You set '+manual.map(([k,v])=>fieldTitle(k)+' to '+num(v)).join(', ')+' before applying the plan.','muted')
+  if(r.category_override)paragraph(diff,'You chose '+r.category_override+' as the material type.','muted')
+  if(r.excluded_examples?.length)paragraph(diff,'You excluded '+r.excluded_examples.length+' saved example(s) from this suggestion.','muted')
+  if(showBase)[...diff.querySelectorAll('tr')].slice(1).forEach((tr,i)=>tr.classList.toggle('changed',r.initial[keys[i]]!==r.material[keys[i]]))
+  if(r.action==='export')paragraph(desc,'This export uses your saved editor values. Open the output folder to see the files.','muted')
+ }
+ if(r.review_error||r.comparison_error||(r.status==='failed'&&r.action==='suggest')){
+  const retry=document.createElement('button');retry.className='small gap';retry.textContent='Retry suggestion'
+  retry.onclick=()=>{if(workflows[r.method])proj.mode=r.method;proj.prompt=r.request;q('prompt').value=proj.prompt;navigate('edit');request('suggest')};desc.append(retry)
+ }
+ passes(r)
+ const warnings=r.guidance?.warnings||[]
+ const checks=Object.entries(r.guidance?.bounds||{})
+ const changes=r.calls.flatMap((turn,i)=>[
+   ...(turn.adjustments||[]).map(a=>['Call '+(i+1)+' · '+fieldTitle(a.property),a.from+' → '+a.to]),
+   ...(turn.locks_reapplied||[]).map(key=>['Call '+(i+1)+' · '+fieldTitle(key),'Restored locked value'])])
+ if(checks.length||warnings.length||changes.length){
+  const d=detailBox(rules,'Request checks',true)
+  for(const note of warnings)paragraph(d,note)
+  if(checks.length)table(d,checks.map(([key,b])=>[fieldTitle(key),b.reason,b.min===b.max?b.min:b.min+' – '+b.max]))
+  if(changes.length)table(d,changes)
+ }
+ if(r.eligible_examples!=null){
+  const list=r.examples||[]
+  const d=detailBox(rules,'Retrieved examples · '+list.length,!!list.length)
+  if(!list.length)paragraph(d,r.eligible_examples?'No close matches for this request.':'No eligible examples yet. Using shader notes.')
+  for(const e of list){
    const card=document.createElement('div'),title=document.createElement('b')
-   card.className='rule';title.textContent=note.id+' · '+Number(note.score).toFixed(3)
-   card.append(title,document.createTextNode(note.text));paragraph(card,note.source,'muted')
-   rules.append(card)
+   card.className='rule';title.textContent=e.category+' · '+e.rating+'/5 · Match '+e.score.toFixed(3)
+   card.append(title,document.createTextNode(e.caption))
+   paragraph(card,'Roughness '+e.material.roughness+' · Metalness '+e.material.metalness+' · Brightness '+e.material.color_gain,'muted')
+   d.append(card)
   }
  }
- const d=document.createElement('details'),sum=document.createElement('summary')
- sum.textContent='Stage timings';d.append(sum)
- table(d,r.stages.map(t=>[t.name,t.seconds==null?'—':t.seconds+' s']))
+ if(r.retrieved?.length){
+  const d=detailBox(rules,(r.method==='ALL'?'All shader notes':'Retrieved shader notes')+' · '+r.retrieved.length)
+  for(const note of r.retrieved){
+   const card=document.createElement('div'),title=document.createElement('b')
+   card.className='rule';title.textContent=note.id+(note.score==null?'':' · Match '+note.score.toFixed(3))
+   card.append(title,document.createTextNode(note.text));paragraph(card,note.source,'muted')
+   d.append(card)
+  }
+ }
+ const d=detailBox(q('timing'),'Stage timings')
+ const stageName=s=>({chord:'CHORD maps',bake:'Export maps',retrieval:'Reference search',qwen_plan:'AI plan',qwen_compare:'Compare renders',blender:'Blender export'}[s]||
+    (s.startsWith('blender_')?'Render pass '+(Number(s.slice(8))+1):s.replace('qwen_review_','AI review ').replaceAll('_',' ')))
+ table(d,r.stages.map(t=>[stageName(t.name),t.seconds==null?'—':t.seconds+' s']))
+ if(r.user_wait_s)paragraph(d,num(r.user_wait_s)+' s spent editing the plan, excluded from total time.','muted')
  if(r.calls?.length)table(d,r.calls.map(c=>[c.phase,num(c.input_tokens)+' in / '+num(c.output_tokens)+' out']))
- rules.append(d)
 }
+function viewReference(){
+ const item=refs.items.find(e=>e.id===q('references').value)
+ q('library').hidden=!item;q('libempty').hidden=!!item
+ if(!item)return
+ q('refsource').src=item.source;q('refpreview').src=item.render
+ q('refcaption').textContent=item.caption
+ const eligible=item.rating>=refs.min_rating
+ q('refstatus').textContent=!eligible?'Below the 4/5 rating threshold':item.enabled?'Available for retrieval':'Excluded from retrieval'
+ q('toggle').textContent=item.enabled?'Exclude':'Include'
+ q('toggle').hidden=!eligible
+ q('toggle').onclick=()=>request('reference',{key:item.id,enabled:!item.enabled})
+}
+q('references').onchange=viewReference
+function checkApproval(){
+ q('approve').disabled=!ready||!q('caption').value.trim()||!q('rating').value
+ q('savehint').textContent=!ready?'Generate maps before saving an example.':
+   'Saves the texture, controls and a matching Cycles render locally. Blender runs if a fresh render is needed.'
+}
+let activeLab='runs',manualCategory=false,detectCounter=0
+function matchCaption(){
+ if(manualCategory||!proj)return
+ const n=++detectCounter
+ const caption=q('caption').value,fallback=(library[current().p]?.[0]||'')+' '+proj.name
+ bridge.detectCategory(JSON.stringify({caption,fallback}),name=>{
+  if(!manualCategory&&n===detectCounter)q('category').value=name
+ })
+}
+q('category').onchange=()=>{manualCategory=true}
+function showLab(name){
+ activeLab=name
+ all('.lab-tabs [data-lab]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.lab===name)))
+ all('[data-panel]').forEach(panel=>panel.hidden=panel.dataset.panel!==name)
+ if(name==='study')studyPanel.refresh()
+ if(name==='library')matchCaption()
+ document.querySelector('.lab-page').scrollTop=0
+ message(({runs:'Select a run to inspect its settings and performance.',library:'Only enabled examples rated 4 or 5 guide suggestions.',study:'Studies use separate textures and keep editor projects unchanged.'})[name])
+}
+all('[data-lab]').forEach(el=>el.onclick=()=>showLab(el.dataset.lab))
+
+q('rating').onchange=checkApproval;q('caption').oninput=()=>{checkApproval();matchCaption()}
+function studyHint(){
+ q('studyhint').textContent={
+  full:'B0 preset · B1 Qwen · B2 retrieval · B3 visual review · B4 best pass',
+  compact:'B0 preset · B1 Qwen · B4 best pass',
+  notes:'B2 retrieved notes vs. ALL shader notes. Both exclude the example library.'
+ }[q('profile').value]
+}
+q('profile').onchange=studyHint
 function lab(){
  const s=current()
- q('labname').textContent=proj.name
- q('example').textContent=s.ai?'Latest AI controls and your corrections':'Starting controls and your edits'
+ q('labname').textContent=proj.name;q('currentname').textContent=proj.name
+ q('example').textContent=s.ai?'Compare the AI suggestion with your latest settings.':'Compare your starting values with the current settings.'
  q('baseline').textContent=s.ai?'Suggested':'Initial'
  q('diff').innerHTML=names.map((nm,i)=>'<tr><td>'+nm+'</td><td>'+s.base[i].toFixed(2)+'</td><td>'+s.v[i].toFixed(2)+'</td></tr>').join('')
- q('caption').value=s.prompt||proj.prompt
- q('count').textContent=training.count+' approved · '+training.textures+' textures'
- q('trainingstatus').textContent=training.message
- q('train').disabled=!training.ready
- options(q('adapter'),[['','No adapter'],...training.adapters.map(k=>[k,k])],training.active)
- const curve=q('curve');curve.replaceChildren()
- if(training.loss?.length){
-  paragraph(curve,'Average loss per epoch')
-  table(curve,[['Epoch','Train','Validation'],...training.loss.map((v,i)=>[i+1,v.train.toFixed(4),v.validation.toFixed(4)])])
+ const context=JSON.stringify([proj.id,proj.at,s.v,s.prompt,proj.prompt,proj.metal,proj.rough])
+ if(context!==approvalContext){
+  q('caption').value=s.prompt||proj.prompt;q('rating').value=''
+  options(q('category'),refs.categories.map(k=>[k,k]),category)
+  approvalContext=context;manualCategory=false;matchCaption()
  }
+ checkApproval()
+ q('count').textContent=refs.count?refs.count+' saved · '+refs.active+' available for retrieval · 4/5 or higher':
+  'Examples stay on this computer.'
+ options(q('references'),refs.items.map(e=>[e.id,e.category+' · '+e.rating+'/5 · '+e.caption]),focusRef||q('references').value)
+ focusRef=null;viewReference()
  const tokens=runs.reduce((a,r)=>a+(r.token_usage?.total_tokens||0),0)
  const missing=runs.some(r=>r.token_usage?.total_tokens==null)
  q('total').textContent=runs.length+(runs.length===1?' run':' runs')+' · '+num(tokens)+' Qwen tokens across this project'+(missing?' (partial)':'')
  q('tokens').disabled=!runs.length
- options(q('runs'),runs.map(r=>[r.id,stamp(r)+' · '+r.method+' · '+r.status]),selected?.id)
+ options(q('runs'),runs.map(r=>[r.id,stamp(r)+' · '+r.label+' · '+r.status]),selected?.id)
  q('runs').hidden=!runs.length
- q('studio-placeholder')?.remove()
- q('study').replaceChildren()
- if(Object.keys(study).length)table(q('study'),Object.entries(study).map(([name,v])=>[name,v.valid_exports+' / '+v.attempts+' valid']))
+ studyHint();studyPanel.draw(study);showLab(activeLab)
  q('runs').onchange=viewRun;viewRun()
 }
 function exportList(){
@@ -210,8 +530,8 @@ function exportList(){
  el.replaceChildren()
  items.forEach(t=>paragraph(el,t,'option'))
  q('recent').hidden=!output
- q('sample').hidden=!!output||proj.id!=='marble'
- q('recent').querySelector('[data-open=scene]').hidden=!output?.include?.[0]
+ q('sample').hidden=proj.id!=='marble'
+ q('lastscene').hidden=!sceneExport
 }
 function render(){
  if(!proj)return
@@ -226,7 +546,7 @@ function render(){
  q('preset').textContent=library[s.p]?.[0]||'From texture'
  q('restore').textContent=s.ai?'Restore suggestion':s.p>=0?'Restore preset':'Restore initial values'
  q('undo').disabled=proj.at===0;q('redo').disabled=proj.at===proj.stack.length-1
- q('method').options[2].disabled=!training.active;q('method').value=proj.mode
+ q('method').value=proj.mode;q('methodhint').textContent=workflows[proj.mode][1]
  q('rough').value=proj.rough;q('metal').value=proj.metal
  q('masknote').textContent=proj.metal==='custom'?'White edits metalness. Black preserves the original map.':''
  fields.forEach(({input,out,pad},i)=>{
@@ -251,9 +571,10 @@ function render(){
  updateStage()
 }
 function navigate(target){
+ if(target!=='edit')finishTrace()
  page=target;window.scrollTo(0,0)
  all('.screen').forEach(e=>e.scrollTop=0)
- message(({edit:'Local project · changes saved automatically',projects:'Local projects',lab:'Training uses only examples you approve',presets:'Presets change unlocked properties',export:'Each export creates a new folder'})[page])
+ message(({edit:'Local project · changes saved automatically',projects:'Local projects',lab:'Only approved examples rated 4 or 5 can guide future suggestions',presets:'Presets change unlocked properties',export:'Each export creates a new folder'})[page])
  render()
 }
 all('[data-to]').forEach(b=>b.onclick=()=>navigate(b.dataset.to))
@@ -261,7 +582,7 @@ all('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;sync()})
 all('[data-pane]').forEach(b=>b.onclick=()=>{pane=b.dataset.pane;render()})
 all('[data-upload]').forEach(b=>b.onclick=()=>request('upload'))
 all('[data-open]').forEach(b=>b.onclick=()=>request('open',{target:b.dataset.open,
- job:(b.closest('#sx-recent')?output:selected)?.id}))
+ job:(b.id==='sx-lastscene'?sceneExport:b.closest('#sx-recent')?output:selected)?.id}))
 q('shape').onchange=()=>{proj.shape=q('shape').selectedIndex;sync()}
 q('light').oninput=()=>{proj.angle=q('light').valueAsNumber;slider(q('light'),proj.angle);q('deg').textContent=proj.angle+'°';updateStage()}
 q('light').onchange=save
@@ -269,12 +590,13 @@ q('collapse').onclick=()=>{q('maps').hidden=!q('maps').hidden;if(q('maps').hidde
 q('back').onclick=()=>{map=-1;render()}
 q('undo').onclick=()=>undoTo(proj.at-1);q('redo').onclick=()=>undoTo(proj.at+1)
 q('restore').onclick=()=>{const s=current();apply(s.p,s.base,s.ai,s.ai?'Restored suggestion':'Restored starting values')}
-q('approve').onclick=()=>request('approve',{caption:q('caption').value.trim()})
-q('train').onclick=()=>box('Start a local LoRA training run with the approved dataset? This uses the GPU and saves a separate adapter. The current model stays available.',()=>request('train'),'Start training')
-q('adapter').onchange=()=>request('adapter',{name:q('adapter').value})
-q('bench').onclick=()=>box('Run all 48 experiments with fresh CHORD estimates? Allow several GB of disk space and keep the laptop connected to power.',()=>request('benchmark'),'Start study')
+q('approve').onclick=()=>request('approve',{caption:q('caption').value.trim(),category:q('category').value,rating:Number(q('rating').value)})
+q('bench').onclick=()=>{
+ const profile=q('profile').value,count={full:80,compact:48,notes:32}[profile]
+ box('Run '+count+' experiments with fresh CHORD estimates? Allow several hours and several GB of disk space. Keep the laptop connected to power.',()=>request('benchmark',{profile}),'Start study')
+}
 q('prompt').oninput=()=>{proj.prompt=q('prompt').value;save()}
-q('method').onchange=()=>{proj.mode=q('method').value;save()}
+q('method').onchange=()=>{proj.mode=q('method').value;q('methodhint').textContent=workflows[proj.mode][1];save()}
 q('rough').onchange=()=>{proj.rough=q('rough').value;sync()}
 q('metal').onchange=()=>{
  if(q('metal').value==='custom'&&!hasMask){q('metal').value=proj.metal;request('mask');return}
@@ -289,7 +611,7 @@ q('suggest').onclick=()=>{
 all('[data-package],#sx-size').forEach(el=>el.onchange=exportList)
 q('build').onclick=()=>request('export',{options:{size:q('size').selectedIndex?2048:1024,include:all('[data-package]').map(el=>el.checked)}})
 q('dismiss').onclick=()=>{q('result').close();navigate('edit')}
-q('lablink').onclick=()=>{q('result').close();navigate('lab')}
+q('lablink').onclick=()=>{q('result').close();activeLab='runs';navigate('lab')}
 document.addEventListener('keydown',e=>{
  if(busy||!proj||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return
  if(e.ctrlKey&&page==='edit'&&['z','y'].includes(e.key.toLowerCase())){
@@ -299,8 +621,14 @@ document.addEventListener('keydown',e=>{
 let hasMask=false
 async function receive(raw){
  const data=JSON.parse(raw)
- if(data.cancelled){working('');return}
+ if(data.cancelled){working('');updateStage();return}
  const action=data.action
+ if(action==='upload'||action==='mask'){
+  // Very short cached imports can finish without drawing a modal at all.
+  clearTimeout(loadingDelay)
+  if(q('wait').open&&Date.now()-started<420)
+   await new Promise(resolve=>setTimeout(resolve,420-(Date.now()-started)))
+ }
  if(action==='refresh'){
   runs=data.jobs;selected=runs[0]
   q('runtime').textContent='Local  /  '+runs.reduce((a,r)=>a+(r.token_usage?.total_tokens||0),0).toLocaleString()+' Qwen tokens'+(runs.some(r=>r.token_usage?.total_tokens==null)?' (partial)':'')
@@ -308,11 +636,16 @@ async function receive(raw){
  }
  proj=data.project;view=proj.view;catalog=data.projects;library=data.presets
  ready=!!data.maps.normal;hasMask=!!data.mask
- training=data.training;runs=data.jobs;study=data.study
- if(proj.mode==='LORA'&&!training.active)proj.mode='B2'
+ refs=data.references;category=data.category;workflows=data.workflows;runs=data.jobs;study=data.study
+ hardware=data.gpu||{}
+ focusRef=data.reference
+ options(q('method'),Object.entries(workflows).map(([key,choice])=>[key,choice[0]]),proj.mode)
+ if(action==='approve')q('rating').value=''
  output=runs.find(x=>x.action==='export'&&x.status==='complete')
- selected=runs.find(x=>x.id===data.job)||runs[0]
+ sceneExport=runs.find(x=>x.action==='export'&&x.status==='complete'&&x.include?.[0])
+ selected=runs.find(x=>x.id===(data.job||selected?.id))||runs[0]
  await preview.load(data)
+ if(action==='upload'||action==='mask')finishTrace()
  q('name').textContent=proj.name;q('filelabel').textContent=proj.file;q('prompt').value=proj.prompt
  q('runtime').textContent='Local  /  '+runs.reduce((a,r)=>a+(r.token_usage?.total_tokens||0),0).toLocaleString()+' Qwen tokens'+(runs.some(r=>r.token_usage?.total_tokens==null)?' (partial)':'')
  working('')
@@ -321,28 +654,61 @@ async function receive(raw){
   if(action==='suggest'){view='edited';save()}
   navigate('edit')
  }else render()
- if(action==='upload'){message('Preparing maps from your texture');request('extract');return}
+ if(action==='upload'||action==='extract'||action==='project'){
+  preview.draw({...proj,view},current().v,map,frames,divider())
+ }
+ if(action==='upload'){
+  activeLab='runs';checkGPU()
+  message(data.warning?'Draft saved · Retry Generate maps when the GPU is available':'Texture ready · CHORD maps loaded')
+  if(data.warning)box('Your texture is saved. Use Generate maps to retry.\n'+data.warning)
+  return
+ }
+ if(action==='dismissPlan'){message('Plan cancelled · material unchanged');return}
+ if(action==='benchmark')message(study.current?.status==='paused'?'Study paused · resume from Study':'Study complete · results saved')
+ if(action==='benchmark'||action==='suggest')checkGPU()
  if(action==='suggest'||action==='export'){
   const r=selected
   message('Completed · '+r.elapsed_s.toFixed(1)+' s')
   q('resulttitle').textContent=action==='export'?'Export complete':'AI suggestion applied'
   q('render').hidden=!data.comparison
   if(data.comparison)q('render').src=data.comparison
-  q('choice').textContent=[r.observation,action==='export'?'Saved in data/runs/'+r.id+'/export':num(r.token_usage.total_tokens)+' model tokens · '+r.revisions+' revisions',r.elapsed_s.toFixed(1)+' s'].filter(Boolean).join('  /  ')
+  const summary=r.selected_pass?'Selected pass '+r.selected_pass+' of '+r.passes.length+(r.comparison_error?' · Comparison fallback':''):''
+  const checks=[...(r.guidance?.warnings||[]),r.review_error?'Review interrupted. Kept a validated pass. See Lab for details.':''].join(' ')
+  q('choice').textContent=[summary,checks,r.observation,action==='export'?'Saved in data/runs/'+r.id+'/export':num(r.token_usage.total_tokens)+' Qwen tokens · '+r.revisions+' revisions',r.elapsed_s.toFixed(1)+' s'].filter(Boolean).join('  /  ')
   q('result').querySelector('[data-open=scene]').hidden=!r.include?.[0]
   q('result').showModal()
  }else if(action==='approve'){message('Approved example saved locally')}
- else if(action==='train'){message('Local adapter saved. Select it in Lab to use it.')}
+ else if(action==='reference'){message('Updated example retrieval preferences')}
  else if(action==='mask'){message('Metalness mask loaded')}
  else if(action==='extract'){message('CHORD maps ready · edits now reuse the cached maps')}
 }
 function failure(error){
- working('');message('Operation stopped · edits preserved')
+ finishTrace();working('');message('Operation stopped · edits preserved')
  box(String(error))
 }
 new QWebChannel(qt.webChannelTransport,function(channel){
  bridge=channel.objects.desktop
- bridge.progress.connect(text=>q('busy').textContent=text)
+ bridge.progress.connect(text=>{
+  if(studying){
+   q('studywork').textContent=text
+   if(text.startsWith('Study · ')||text.startsWith('Preparing reference'))studyPanel.refresh('')
+  }else if(picking){
+   loadLabel=text
+   if(loadingDelay===undefined){
+    root.inert=true;finishTrace(true);checkGPU()
+    message(text)
+    loadingDelay=setTimeout(()=>working(loadLabel),800)
+   }
+   // Model inference takes seconds. Cached imports normally finish without a modal.
+   if(text.startsWith('CHORD'))working(text)
+  }else if(!q('wait').open)working(text)
+  else q('busy').textContent=text
+ })
+ bridge.proposal.connect(raw=>{try{showProposal(raw)}catch(e){bridge.decide('{"action":"cancel"}');failure(e)}})
+ bridge.frame.connect(raw=>traceResult(raw).catch(e=>{finishTrace();failure(e)}))
+ studyPanel.connect(bridge,request,s=>study=s,box)
+ checkGPU()
+ setInterval(()=>{if(!document.hidden&&page==='edit'&&!busy)checkGPU()},8000)
  bridge.failed.connect(failure)
  bridge.result.connect(raw=>receive(raw).catch(failure))
  request('init')

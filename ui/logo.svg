@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="7" fill="#191c20"/><path d="M18 4 33 12 18 20 3 12Z" fill="#a0ead2"/><path d="m4 17 14 7 14-7M4 23l14 7 14-7" stroke="#80c8b3" fill="none" stroke-width="3"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 188" fill="#8fe8c7">
+  <title>Material Studio · Voxel Verde</title>
+  <path d="M8 46 88 6l20 10-80 40z M38 61l80-40 20 10-80 40z M68 76l80-40 20 10-80 40z"/>
+  <path d="M8 55l22 11 16 34 16-18 22 11v88l-21-10.5V123l-17 18-17-35v47.5L8 143z"/>
+  <path d="M92 93l76-38v22l-54 27v11l54-27v55l-76 38v-22l54-27v-11l-54 27z"/>
+</svg>

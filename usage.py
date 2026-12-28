@@ -4,8 +4,7 @@ from pathlib import Path
 
 from runtime import RUNS, load, token_usage
 
-METHODS = {"B0": "Scripted preset", "B1": "Qwen single pass", "B2": "Full review",
-           "LORA":"Qwen 2B adapter", "export":"Blender or maps", "extract":"CHORD"}
+from workflows import label
 
 
 def number(n):
@@ -37,8 +36,8 @@ def write_report(root=RUNS):
 
     lines = ["MATERIAL STUDIO    /    Local token usage", "",
              "Runs are grouped by source filename and project ID.",
-             "Qwen totals include 4B planning, visual reviews, retries and 2B adapter inference.",
-             "Nomic Embed Text input is shown separately. It embeds the query and local notes.",
+             "Qwen totals include planning, visual reviews, comparisons and retries.",
+             "Nomic input includes search queries and uncached notes or examples.",
              "Zero means a step was skipped. n/a means the model count is unavailable.",
              "Scope covers saved Studio runs. CHORD, rendering and source creation are excluded.",
              "", "PROJECT TOTALS", "",
@@ -54,9 +53,7 @@ def write_report(root=RUNS):
         details += ["", f"{title}   /   {filename}   /   {digest[:12]}",
                     f"{'Workflow':<31}{'Calls':>5}{'Qwen in':>11}{'Qwen out':>11}{'Qwen sum':>11}{'Nomic in':>11}"]
         for folder, report, data in entries:
-            method = report.get("method", "?")
-            label = method + "  " + METHODS.get(method, "")
-            details += [f"{label:<31}{data['qwen_calls']:>5}{counts(data)}",
+            details += [f"{label(report):<31}{data['qwen_calls']:>5}{counts(data)}",
                         f"    {folder}   /   {report['status']}"]
             for i, turn in enumerate(report.get("turns", []), start=1):
                 phase = turn.get("phase", "call")

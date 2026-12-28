@@ -1,6 +1,6 @@
 {
   "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
-  "files.exclude": {"**/__pycache__":true, ".gpu.lock":true, ".venv":true, ".training":true},
-  "search.exclude": {"data":true, "evaluation":true, ".training":true, ".venv":true},
-  "files.watcherExclude": {"**/.training/**":true, "**/.venv/**":true, "**/data/cache/**":true}
+  "files.exclude": {"**/__pycache__":true, ".gpu.lock":true, ".venv":true},
+  "search.exclude": {"data":true, "evaluation":true, ".venv":true},
+  "files.watcherExclude": {"**/.venv/**":true, "**/data/cache/**":true}
 }
