@@ -10,7 +10,7 @@ from PIL import Image
 
 import benchmark
 from materials import MAPS
-from runtime import ROOT, blender_path, dump, load, subprocess_log
+from runtime import ROOT, blender_path, dump, load, subprocess_log, token_usage
 
 RESULT_FILES=("study.md","trials.csv","snapshot.json")
 # No reviewer IDs, paths, free text from model replies, or source image data.
@@ -98,6 +98,23 @@ def show(v,places=1):
     return "—" if v is None else f"{v:,.{places}f}"
 
 
+def resource_totals(rows,setup,interruptions):
+    """Keep out-of-trial work separate from the measurements used in comparisons."""
+    def add(values):
+        items=list(values)
+        if any(value is None or value=="" for value in items):
+            return None
+        return sum(int(value) for value in items)
+    return dict(
+        trial_seconds=round(sum(float(r["elapsed_s"]) for r in rows),3),
+        trial_qwen=add(r["total_tokens"] for r in rows),
+        trial_nomic=add(r["embedding_input_tokens"] for r in rows),
+        setup_nomic=add(job.get("embedding_input_tokens") for job in setup),
+        interrupted_attempts=len(interruptions),
+        interrupted_qwen=add(token_usage(r)["total_tokens"] for r in interruptions),
+        interrupted_nomic=add(token_usage(r)["embedding_input_tokens"] for r in interruptions))
+
+
 def report(folder,output):
     state=load(folder/"state.json")
     require(state["status"]=="complete","Finish the study before generating a report.")
@@ -109,6 +126,8 @@ def report(folder,output):
     require(total>0,"There are no valid exports to summarize.")
     prep=load(folder/"preparation.json")
     resumes=load(folder/"resume_costs.json") if (folder/"resume_costs.json").is_file() else []
+    interruptions=[load(p) for p in (folder/"interrupted").glob("*/*/metrics.json")]
+    usage=resource_totals(rows,[prep,*resumes],interruptions)
     previous=load(folder/"references.json")
     ratings=benchmark.human_summary(folder)
     ns=len(rows)
@@ -133,6 +152,14 @@ def report(folder,output):
                      f"{show(r['median_qwen_tokens_per_success'])} | {show(r['median_embedding_tokens_per_success'])} | "
                      f"{show(r['highest_device_mib'])} | {r['corrections']} |")
     lines += ["","Revisions count extra rendered passes across all valid trials. Qwen totals include input and output for planning, review, comparison and retries. Nomic retrieval is counted separately. A dash means no measurement was available.",
+              "",
+              f"The {ns} measured trials took {show(usage['trial_seconds']/60)} minutes in total. "
+              f"They used {show(usage['trial_qwen'],0)} Qwen tokens and {show(usage['trial_nomic'],0)} Nomic tokens.",
+              "",
+              f"Setup and resume checks used another {show(usage['setup_nomic'],0)} Nomic tokens. "
+              f"The study archived {len(interruptions)} interrupted attempt"+("" if len(interruptions)==1 else "s")+
+              f" before retrying. The archived logs record {show(usage['interrupted_qwen'],0)} Qwen tokens and "
+              f"{show(usage['interrupted_nomic'],0)} Nomic tokens. The comparisons exclude these attempts and setup work.",
               "","## Matched comparisons","",
               "Each difference compares the same texture and seed. Positive values mean the second method used more resources. Differences are calculated before taking the median.",
               "","| Change | Matched pairs | Change in seconds | Change in Qwen tokens |","|---|---:|---:|---:|"]
@@ -165,12 +192,12 @@ def report(folder,output):
             "- Each trial estimates fresh maps using Ubisoft CHORD, edits a sphere and exports a matching original and edited view. No manual plan edits are used in the study.",
             "- B0 applies fixed rules. B1 asks Qwen once. B2 adds relevant references. B3 reviews up to two revisions and keeps the last distinct pass. B4 chooses a pass using request checks and visual scores. ALL sends the entire note set without retrieval.",
             f"- The frozen reference set contains {len(previous['rules'])} shader notes and {len(previous['examples'])} approved examples. Reference preparation used {show(prep['elapsed_s'],3)} s and {show(prep['embedding_input_tokens'],0)} embedding tokens outside the timed trials.",
-            f"- The study resumed {len(resumes)} time(s). Additional setup took {show(sum(x['elapsed_s'] for x in resumes),3)} s. The measured trial times exclude time spent paused.",
+            f"- Resuming the study required {len(resumes)} additional setup checks and took {show(sum(x['elapsed_s'] for x in resumes),3)} s in total. The measured trial times exclude time spent paused.",
             f"- {hardware['gpu']} with {hardware['total_mib']:,} MiB. Device memory was sampled every 100 ms and includes other applications. Blender {render['blender']} used {render['backend']} with {render['samples']} samples per final view.",
             f"- Review errors {incident('review_failures')}, comparison errors {incident('comparison_failures')}, memory incidents {incident('oom_incidents')}, schema errors {incident('schema_failures')}, uncached reference documents during trials {incident('cache_misses')}.",
             "- The two repetitions share each input. Treat the eight textures as the independent material cases. Results describe this laptop and these prompts. The study does not establish performance inside a game.",
             "","The accompanying [trial table](trials.csv) contains measurements without source images, filenames, reviewer identities or local file paths. The [dashboard data](snapshot.json) includes model revisions and aggregate measurements."]
-    snapshot=dict(origin=state["key"],profile=state["profile"],planned=ns,preparation=prep,summary=summary,ratings=ratings,
+    snapshot=dict(usage=usage,origin=state["key"],profile=state["profile"],planned=ns,preparation=prep,summary=summary,ratings=ratings,
                   verified_scenes=total,resume_setup=resumes,chord_revision=observed["chord"]["checkpoint_revision"],
                   blender=render["blender"],gpu=hardware["gpu"])
     output.mkdir(parents=True,exist_ok=True)

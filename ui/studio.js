@@ -184,7 +184,7 @@ function box(text,confirm=null,label="OK"){
 }
 q('no').onclick=()=>q('alert').close()
 q('wait').oncancel=e=>e.preventDefault()
-let picking=false,loadingDelay,loadLabel,studying=false
+let picking=false,studying=false
 function checkGPU(){
  if(!bridge)return
  bridge.getGPU(raw=>{
@@ -195,7 +195,7 @@ function checkGPU(){
  })
 }
 function working(label){
- clearTimeout(loadingDelay);loadingDelay=undefined;picking=false
+ picking=false
  if(!label&&studying){studying=false;studyPanel.busy(false);studyPanel.refresh('')}
  busy=!!label;clearInterval(timer);root.inert=false
  if(busy){
@@ -623,12 +623,6 @@ async function receive(raw){
  const data=JSON.parse(raw)
  if(data.cancelled){working('');updateStage();return}
  const action=data.action
- if(action==='upload'||action==='mask'){
-  // Very short cached imports can finish without drawing a modal at all.
-  clearTimeout(loadingDelay)
-  if(q('wait').open&&Date.now()-started<420)
-   await new Promise(resolve=>setTimeout(resolve,420-(Date.now()-started)))
- }
  if(action==='refresh'){
   runs=data.jobs;selected=runs[0]
   q('runtime').textContent='Local  /  '+runs.reduce((a,r)=>a+(r.token_usage?.total_tokens||0),0).toLocaleString()+' Qwen tokens'+(runs.some(r=>r.token_usage?.total_tokens==null)?' (partial)':'')
@@ -693,13 +687,10 @@ new QWebChannel(qt.webChannelTransport,function(channel){
    q('studywork').textContent=text
    if(text.startsWith('Study · ')||text.startsWith('Preparing reference'))studyPanel.refresh('')
   }else if(picking){
-   loadLabel=text
-   if(loadingDelay===undefined){
-    root.inert=true;finishTrace(true);checkGPU()
-    message(text)
-    loadingDelay=setTimeout(()=>working(loadLabel),800)
-   }
-   // Model inference takes seconds. Cached imports normally finish without a modal.
+   // Keep the current image visible during file preparation and cache hits.
+   // Only fresh model inference needs a progress dialog.
+   if(!root.inert){root.inert=true;finishTrace(true);checkGPU()}
+   message(text)
    if(text.startsWith('CHORD'))working(text)
   }else if(!q('wait').open)working(text)
   else q('busy').textContent=text

@@ -220,6 +220,20 @@ class StudioTests(unittest.TestCase):
             plan.assert_called_once()
             corpus.assert_called_once()
 
+    def test_resource_report_separates_retries_from_archived_work(self):
+        from study_report import resource_totals
+        rows=[dict(elapsed_s="6.1",total_tokens="17",embedding_input_tokens="11")]
+        prep=[{"embedding_input_tokens":20},{"embedding_input_tokens":4}]
+        archived=[{"turns":[dict(input_tokens=8,output_tokens=3)]}]
+        summary=resource_totals(rows,prep,archived)
+        self.assertEqual(summary["trial_seconds"],6.1)
+        self.assertEqual(summary["trial_qwen"],17)
+        self.assertEqual(summary["trial_nomic"],11)
+        self.assertEqual(summary["setup_nomic"],24)
+        self.assertEqual(summary["interrupted_qwen"],11)
+        rows[0]["total_tokens"]=""
+        self.assertIsNone(resource_totals(rows,prep,archived)["trial_qwen"])
+
     def test_matched_time_and_token_changes(self):
         from study_report import paired
         def row(key,task,seed,time,tokens,valid="True"):
