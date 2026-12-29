@@ -4,6 +4,8 @@
 
 **University project · Option A · Design and implement an LLM application · One student**
 
+Read the **[Material Studio guide](https://materlia-studio-guideline.netlify.app)** to learn how the project works, from importing a texture to reviewing the result in Blender.
+
 Material Studio turns a single color texture into an editable material. The user can move sliders, describe a finish in English, or combine both. The app estimates how the surface should respond to light, proposes settings, renders the result in Blender, and can revise the material after looking at the render. The user has the final say and can export the texture maps, settings, and an editable Blender comparison scene.
 
 > **Handoff for a new reader or AI assistant**
