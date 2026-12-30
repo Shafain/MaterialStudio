@@ -1,11 +1,11 @@
 """Shared editor choices, study groups and labels for historical runs."""
 from typing import Literal
 
-VERSION = 3
+VERSION = 4
 Mode = Literal["B1", "B2", "B3", "B4", "ALL"]
 STUDY = ("B0", "B1", "B2", "B3", "B4")
 CHOICES = {
-    "B4": ("Best visual result", "Retrieve references, review up to twice and compare the rendered passes."),
+    "B4": ("Best visual result", "Review up to twice, then compare the renders. Break ties using texture measurements or a second visual check."),
     "B3": ("Visual review", "Retrieve references and keep the last pass after up to two reviews."),
     "B2": ("RAG single pass", "Retrieve matching notes and approved examples for one suggestion."),
     "B1": ("Qwen single pass", "Use the texture and your prompt without retrieval or rendering."),

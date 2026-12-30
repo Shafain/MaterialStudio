@@ -36,7 +36,7 @@ def blender_path():
     if paths:
         return paths[0]
     raise FileNotFoundError("Set BLENDER_EXE to the path of blender.exe.")
-
+ 
 
 def dump(path, value):
     temp = path.with_suffix(".tmp")

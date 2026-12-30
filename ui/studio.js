@@ -352,6 +352,20 @@ function passes(r){
  const matched=Object.entries(kept?.checks||{}).filter(([,ok])=>ok).map(([key])=>key)
  if(kept&&matched.length)paragraph(el,'Pass '+kept.pass+' matched '+matched.join(', ')+'.')
  paragraph(el,[r.selection_reason,r.stop_reason].filter(Boolean).join(' · '),'muted')
+ if(r.tie_break){
+  const t=r.tie_break, box=detailBox(el,'How the tie was checked')
+  paragraph(box,'Tied passes · '+t.candidates.join(', '))
+  if(t.measurements){
+   paragraph(box,'Mean roughness comes from the baked map. Pattern similarity compares the same two areas of each render with the original view. Higher similarity means more matching texture structure.','muted')
+   table(box,t.measurements.map(m=>['Pass '+m.pass,'Roughness '+m.roughness.toFixed(3)+
+     (m.detail.length?' · Similarity '+m.detail.map(v=>v.toFixed(3)).join(' / '):'')]))
+  }
+  for(const [index,vote] of t.votes.entries()){
+   const order=vote.order.map((id,i)=>'ABC'[i]+' = pass '+id).join(', ')
+   paragraph(box,'Check '+(index+1)+' · '+order+' · '+(vote.pass?'Preferred pass '+vote.pass:'No clear preference'))
+   paragraph(box,vote.evidence,'muted')
+  }
+ }
  if(r.comparison_note){
   const d=detailBox(el,'Qwen assessment')
   paragraph(d,'These automatic scores can disagree with the finish checks. Inspect the renders before approving.','muted')
@@ -503,7 +517,7 @@ function viewRun(){
   }
  }
  const d=detailBox(q('timing'),'Stage timings')
- const stageName=s=>({chord:'CHORD maps',bake:'Export maps',retrieval:'Reference search',qwen_plan:'AI plan',qwen_compare:'Compare renders',blender:'Blender export'}[s]||
+  const stageName=s=>({chord:'CHORD maps',bake:'Export maps',retrieval:'Reference search',qwen_plan:'AI plan',qwen_compare:'Compare renders',tie_measure:'Check tied settings',qwen_tie_break:'Visual tie check',blender:'Blender export'}[s]||
     (s.startsWith('blender_')?'Render pass '+(Number(s.slice(8))+1):s.replace('qwen_review_','AI review ').replaceAll('_',' ')))
  table(d,r.stages.map(t=>[stageName(t.name),t.seconds==null?'—':t.seconds+' s']))
  if(r.user_wait_s)paragraph(d,num(r.user_wait_s)+' s spent editing the plan, excluded from total time.','muted')

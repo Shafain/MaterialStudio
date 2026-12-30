@@ -1,78 +1,111 @@
-"""Build a plain text report from saved Studio jobs without calling any models."""
+"""Export project, run and Qwen call tables from local Studio logs, without inference."""
+import csv
 from collections import defaultdict
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from runtime import RUNS, load, token_usage
-
 from workflows import label
 
 
-def number(n):
-    return f"{n:,}" if n is not None else "n/a"
+PROJECT = ("project_name", "input_file", "project_id")
+COUNTS = ("qwen_calls", "qwen_input_tokens", "qwen_output_tokens", "qwen_total_tokens",
+          "nomic_input_tokens", "chord_clip_input_tokens")
+SUMMARY = PROJECT + ("runs",) + COUNTS + ("chord_token_source",)
+RUN = PROJECT + ("run_id", "status", "method", "workflow", "workflow_version") + COUNTS + ("chord_token_source",)
+CALL = PROJECT + ("run_id", "call", "phase", "attempt", "qwen_input_tokens",
+                  "qwen_output_tokens", "qwen_total_tokens")
 
 
-def counts(data):
-    return "".join(f"{number(data[key]):>11}" for key in
-                   ("input_tokens", "output_tokens", "total_tokens", "embedding_input_tokens",
-                    "chord_input_tokens"))
+def _cell(value):
+    # Filenames and project names can look like spreadsheet formulas.
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+def _write(path, fields, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # An open spreadsheet can lock the existing file on Windows.
+    stream = NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", dir=path.parent,
+                                suffix=".tmp", delete=False)
+    temp = Path(stream.name)
+    try:
+        with stream:
+            writer = csv.DictWriter(stream, fieldnames=fields)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({k: _cell(v) for k, v in row.items()})
+        temp.replace(path)
+    except PermissionError as exc:
+        raise PermissionError(f"Close {path.name} in your spreadsheet app and reopen Token report in Lab.") from exc
+    finally:
+        temp.unlink(missing_ok=True)
+    return path
+
+
+def _run(folder, report):
+    data = token_usage(report)
+    name = str(report.get("input_file") or folder)
+    key = str(report.get("project_id") or report.get("input_sha256") or folder)
+    return dict(project_name=report.get("project") or name, input_file=name, project_id=key,
+                run_id=folder, status=report["status"], method=report.get("method"),
+                workflow=label(report), workflow_version=report.get("workflow_version"),
+                qwen_calls=data["qwen_calls"], qwen_input_tokens=data["input_tokens"],
+                qwen_output_tokens=data["output_tokens"], qwen_total_tokens=data["total_tokens"],
+                nomic_input_tokens=data["embedding_input_tokens"],
+                chord_clip_input_tokens=data["chord_input_tokens"],
+                chord_token_source=data["chord_token_source"])
+
+
+def _calls(row, turns):
+    ids = {k: row[k] for k in (*PROJECT, "run_id")}
+    for i, turn in enumerate(turns, start=1):
+        incoming, outgoing = turn.get("input_tokens"), turn.get("output_tokens")
+        total = incoming + outgoing if isinstance(incoming, int) and isinstance(outgoing, int) else None
+        yield dict(ids, call=i, phase=turn.get("phase", "call"), attempt=turn.get("attempt", 1),
+                   qwen_input_tokens=incoming, qwen_output_tokens=outgoing, qwen_total_tokens=total)
+
+
+def _summary(rows):
+    # If a count is unknown, leave that aggregate blank rather than undercount it.
+    total = {k: rows[-1][k] for k in PROJECT}
+    total["runs"] = len(rows)
+    for key in COUNTS:
+        values = [row[key] for row in rows]
+        total[key] = sum(values) if None not in values else None
+    sources = {r["chord_token_source"] for r in rows}
+    total["chord_token_source"] = next(s for s in ("unavailable", "reconstructed", "measured", "cached")
+                                       if s in sources)
+    return total
+
+
+def write_run_report(folder, report):
+    return _write(folder / "tokens.csv", RUN, [_run(folder.name, report)])
 
 
 def write_report(root=RUNS):
     root = Path(root)
     groups = defaultdict(list)
-    skipped = []
-    files = sorted(root.glob("*/metrics.json"))
-    for file in files:
+    runs, calls = [], []
+    for file in sorted(root.glob("*/metrics.json")):
         try:
             report = load(file)
             if report["status"] == "running":
                 continue
-            name = report.get("input_file") or file.parent.name
-            key = (name, report.get("project_id") or report.get("input_sha256", file.parent.name))
-            data = token_usage(report)
-            groups[key].append((file.parent.name, report, data))
+            row = _run(file.parent.name, report)
+            details = list(_calls(row, report.get("turns", [])))
+            groups[row["input_file"], row["project_id"]].append(row)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            skipped.append(file.parent.name)
+            runs.append(dict(run_id=file.parent.name, status="unreadable"))
+            continue
+        runs.append(row)
+        calls.extend(details)
 
-    lines = ["MATERIAL STUDIO    /    Local token usage", "",
-             "Runs are grouped by source filename and project ID.",
-             "Qwen totals include planning, visual reviews, comparisons and retries.",
-             "Nomic input includes search queries and uncached notes or examples.",
-             "CHORD CLIP counts map-label tokens including start and end markers, excluding padding.",
-             "Cached maps use 0 new tokens. A ~ indicates a total containing reconstructed counts.",
-             "Counts are separate by model. n/a means the model count is unavailable.",
-             "Scope covers saved Studio runs. Rendering and source creation are excluded.",
-             "", "PROJECT TOTALS", "",
-             f"{'Project':<31}{'Runs':>5}{'Qwen in':>11}{'Qwen out':>11}{'Qwen sum':>11}{'Nomic in':>11}{'CHORD CLIP':>11}"]
-    details = []
-    for (filename, digest), entries in sorted(groups.items()):
-        title = filename
-        total = {}
-        for key in ("input_tokens", "output_tokens", "total_tokens", "embedding_input_tokens", "chord_input_tokens"):
-            values = [data[key] for _, _, data in entries]
-            total[key] = sum(values) if None not in values else None
-        estimated = any(d["chord_token_source"]=="reconstructed" for _,_,d in entries)
-        mark = " ~" if estimated and total["chord_input_tokens"] is not None else ""
-        lines.append(f"{title[:30]:<31}{len(entries):>5}{counts(total)}{mark}")
-        details += ["", f"{title}   /   {filename}   /   {digest[:12]}",
-                    f"{'Workflow':<31}{'Calls':>5}{'Qwen in':>11}{'Qwen out':>11}{'Qwen sum':>11}{'Nomic in':>11}{'CHORD CLIP':>11}"]
-        for folder, report, data in entries:
-            details += [f"{label(report):<31}{data['qwen_calls']:>5}{counts(data)}",
-                        f"    {folder}   /   {report['status']}   /   CHORD {data['chord_token_source']}"]
-            for i, turn in enumerate(report.get("turns", []), start=1):
-                phase = turn.get("phase", "call")
-                if turn.get("attempt", 1) > 1:
-                    phase += " (retry)"
-                details.append(f"    {i}. {phase:<19} {number(turn.get('input_tokens')):>7} in"
-                               f"  +  {number(turn.get('output_tokens')):>5} out")
-    lines += ["", "INDIVIDUAL RUNS"] + details
-    if skipped:
-        lines += ["", "Unreadable records excluded"] + skipped
-    target = root.parent / "tokens.txt"
-    target.parent.mkdir(parents=True,exist_ok=True)
-    temp = target.with_suffix(".tmp")
-    temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    temp.replace(target)
+    totals = [_summary(rows) for _, rows in sorted(groups.items())]
+    target = _write(root.parent / "tokens.csv", SUMMARY, totals)
+    _write(root.parent / "token_runs.csv", RUN, runs)
+    _write(root.parent / "token_calls.csv", CALL, calls)
     return target
 
 

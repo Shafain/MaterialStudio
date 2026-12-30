@@ -80,11 +80,12 @@ def summarize(folder, *, publish=True):
         if metrics["status"] == "running":
             continue
         row = {key: trial[key] for key in ("id","method","task","repetition","seed")}
-        for name in ("status","valid_export","elapsed_s","peak_device_mib","revisions","schema_failures",
+        for name in ("status","workflow_version","valid_export","elapsed_s","peak_device_mib","revisions","schema_failures",
                      "selected_pass","stop_reason","selection_reason","comparison_error","review_error",
                      "cached_documents","uncached_documents","error"):
             row[name] = metrics.get(name)
         row["workflow"] = workflows.label(metrics)
+        row["tie_break"] = (metrics.get("tie_break") or {}).get("result")
         row["notes_supplied"] = len(metrics.get("retrieved", []))
         row["examples_supplied"] = len(metrics.get("examples", []))
         row["validated_adjustments"] = sum(len(t.get("adjustments", [])) for t in metrics.get("turns",[]))
@@ -130,7 +131,7 @@ def summarize(folder, *, publish=True):
             return round(median(values),3) if values else None
         peak = [r["peak_device_mib"] for r in subset if r["peak_device_mib"] is not None]
         result[method] = {
-            "workflow": subset[0]["workflow"] if subset else workflows.label({"method":method,"workflow_version":3}),
+            "workflow": subset[0]["workflow"] if subset else workflows.label({"method":method,"workflow_version":workflows.VERSION}),
             "planned":planned, "attempts":len(subset), "pending":planned-len(subset),
             "failed":len(subset)-len(valid), "valid_exports":len(valid),
             "valid_rate":len(valid)/len(subset) if subset else None,

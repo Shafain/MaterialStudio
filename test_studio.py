@@ -1,8 +1,11 @@
 """Run with python -m unittest -v. No model or Blender processes are required."""
+import csv
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -582,16 +585,19 @@ class StudioTests(unittest.TestCase):
             references.vector_scores("query",["one","three"],report)
             self.assertEqual(report["embedding_input_tokens"],3)
 
-    def run_ai(self,mode,ratings=None):
+    def run_ai(self,mode,ratings=None,preferences=()):
         p=ps.read_project("leather")
         p.stack=p.stack[:1]
         p.at=0
         p.mode=mode
         p.lock[1]=True
+        votes = iter(preferences)
         def fake_chat(endpoint,request):
             self.assertEqual(endpoint,"chat")
             images=request["messages"][1]["images"]
-            if len(images)>2:
+            if "choice" in request["format"]["properties"]:
+                data={"choice":next(votes),"evidence":"The grain is clearer."}
+            elif len(images)>2:
                 if ratings is None:
                     raise RuntimeError("Comparison unavailable")
                 data={"scores":[dict(adherence=n,plausibility=n,detail=n) for n in ratings],
@@ -608,7 +614,7 @@ class StudioTests(unittest.TestCase):
             return preview
         with patch.object(advisor,"ensure_models",return_value={}),patch.object(advisor,"await_unload"), \
              patch.object(references,"vector_scores",side_effect=lambda q,docs,r:[.8]*len(docs)), \
-             patch.object(advisor,"api",side_effect=fake_chat) as chat,patch.object(advisor,"encode_image",return_value="img"), \
+             patch.object(advisor,"api",side_effect=fake_chat) as chat,patch.object(advisor,"encode_image",side_effect=lambda path,size:str(path)), \
              patch.object(engine,"render",side_effect=fake_render),patch.object(engine,"bake"):
             path=engine.run_job("suggest",p,{},lambda _:None)
         info=load(path/"metrics.json")
@@ -650,6 +656,18 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(info["selected_pass"],1)
         self.assertIsNone(info["token_usage"]["total_tokens"])
 
+    def test_tied_winner_is_applied_and_reaches_lab(self):
+        info = self.run_ai("B4",[5,5,3],["B","A"])
+        self.assertEqual(info["selected_pass"],2)
+        self.assertEqual(info["material"]["roughness"],.2)
+        self.assertEqual(info["preview"],"pass-1/comparison.png")
+        self.assertEqual(info["token_usage"]["qwen_calls"],6)
+        self.assertEqual(ps.read_project("leather").surface.roughness,.2)
+        history = engine.recent("leather")[0]
+        self.assertEqual(history["workflow_version"],4)
+        self.assertEqual(history["tie_break"]["result"],"confirmed")
+        self.assertEqual([v["pass"] for v in history["tie_break"]["votes"]],[2,2])
+
     def test_visual_scores_cannot_override_a_requested_finish(self):
         p=ps.read_project("leather")
         g=guidance.requirements(p,"Leather")
@@ -660,6 +678,104 @@ class StudioTests(unittest.TestCase):
                            "checks":guidance.finish_checks(mat,g)})
         chosen=engine.best_pass(passes,{"guidance":g,"locked":{}})
         self.assertEqual(chosen["pass"],2)
+
+    def tie_case(self, count=2, tags=()):
+        report = dict(turns=[], seed=71, locked={}, guidance=dict(intents=list(tags), bounds={}))
+        run = SimpleNamespace(report=report, path=self.root, stage=lambda *args: nullcontext())
+        self.p.prompt = "Compare the finish"
+        passes = [{"pass":i+1, "checks":{}, "points":19, "render":f"pass-{i}/preview.png",
+                   "material":dict(self.p.surface.model_dump(), roughness=.3-i*.06)}
+                  for i in range(count)]
+        return run, passes
+
+    def judge_tie(self, run, passes, replies):
+        answers = iter(replies)
+        def vote(endpoint, payload):
+            reply = next(answers)
+            if isinstance(reply, Exception):
+                raise reply
+            return dict(message=dict(content=json.dumps(dict(choice=reply,evidence="Visible highlight."))),
+                        prompt_eval_count=9,eval_count=3)
+        with patch.object(advisor,"api",side_effect=vote) as api, patch.object(advisor,"await_unload"), \
+             patch.object(advisor,"encode_image",side_effect=lambda path,size:str(path)):
+            chosen,_ = engine.select_render(run,self.p,passes)
+        return chosen["pass"], [c.args[1] for c in api.call_args_list]
+
+    def test_tied_renders_require_agreement_after_rotation(self):
+        run,passes = self.tie_case()
+        winner,requests = self.judge_tie(run,passes,["A","B"])
+        self.assertEqual(winner,2)
+        self.assertEqual(run.report["tie_break"]["result"],"confirmed")
+        self.assertEqual(token_usage(run.report)["total_tokens"],24)
+        self.assertEqual(requests[0]["options"]["seed"],requests[1]["options"]["seed"])
+        self.assertNotIn("C",requests[0]["format"]["properties"]["choice"]["enum"])
+        images = [r["messages"][1]["images"] for r in requests]
+        self.assertEqual(images[0][1:],images[1][:0:-1])
+        run,passes = self.tie_case()
+        self.assertEqual(self.judge_tie(run,passes,["A","A"])[0],1)
+        self.assertEqual(run.report["tie_break"]["result"],"disagreement")
+
+    def test_three_way_tie_moves_every_image(self):
+        run,passes = self.tie_case(3)
+        winner,requests = self.judge_tie(run,passes,["B","A"])
+        self.assertEqual(winner,2)
+        self.assertEqual(run.report["tie_break"]["result"],"confirmed")
+        orders = [v["order"] for v in run.report["tie_break"]["votes"]]
+        self.assertTrue(all(a!=b for a,b in zip(*orders)))
+        self.assertEqual([len(r["messages"][1]["images"]) for r in requests],[4,4])
+
+    def test_tie_cannot_restore_a_disqualified_candidate(self):
+        run,passes = self.tie_case(3)
+        run.report["guidance"]["bounds"]["roughness"] = dict(min=.2,max=.4,reason="test")
+        passes[2]["points"] = 20
+        self.assertEqual(self.judge_tie(run,passes,["A","B"])[0],2)
+        self.assertEqual(run.report["tie_break"]["candidates"],[1,2])
+        run.report["locked"] = {"roughness":.3}
+        self.assertEqual(engine.best_pass(passes,run.report)["pass"],1)
+
+    def test_tie_fallback_and_version_three(self):
+        for replies,kind in [(["tie"],"inconclusive"),(["A",RuntimeError("offline")],"unavailable")]:
+            run,passes = self.tie_case(3)
+            passes[0]["points"] = 12
+            self.assertEqual(self.judge_tie(run,passes,replies)[0],2)
+            self.assertEqual(run.report["tie_break"]["result"],kind)
+            self.assertEqual("comparison_error" in run.report, kind=="unavailable")
+        run,passes = self.tie_case()
+        run.report["workflow_version"] = 3
+        self.assertEqual(self.judge_tie(run,passes,[]),(1,[]))
+
+    def test_roughness_tie_uses_baked_maps_without_model_calls(self):
+        run,passes = self.tie_case(tags=["polish"])
+        for i,value in enumerate([76,61]):
+            folder = self.root/f"pass-{i}"/"maps"
+            folder.mkdir(parents=True)
+            Image.new("L",(64,64),value).save(folder/"roughness.png")
+        self.assertEqual(self.judge_tie(run,passes,[]),(2,[]))
+        self.assertEqual(run.report["tie_break"]["result"],"polish")
+        run.report["guidance"]["intents"] = ["matte"]
+        self.assertEqual(self.judge_tie(run,passes,[]),(1,[]))
+        self.assertEqual(run.report["tie_break"]["result"],"matte")
+        passes[1]["material"]["metalness"] = .84
+        self.assertEqual(self.judge_tie(run,passes,["tie"])[0],1)
+        self.assertEqual(run.report["tie_break"]["result"],"inconclusive")
+
+    def test_detail_tie_and_flat_source(self):
+        run,passes = self.tie_case(tags=["detail","polish"])
+        rng = np.random.default_rng(17)
+        def texture():
+            return Image.fromarray(rng.integers(0,180,(128,128),dtype=np.uint8))
+        before = texture()
+        for i,im in enumerate([texture(),before]):
+            folder = self.root/f"pass-{i}"
+            (folder/"maps").mkdir(parents=True)
+            Image.new("L",(128,128),70).save(folder/"maps"/"roughness.png")
+            im.save(folder/"preview.png")
+        before.save(self.root/"pass-0"/"before.png")
+        self.assertEqual(self.judge_tie(run,passes,[]),(2,[]))
+        self.assertEqual(run.report["tie_break"]["result"],"detail")
+        Image.new("L",(128,128),127).save(self.root/"pass-0"/"before.png")
+        self.assertEqual(self.judge_tie(run,passes,["tie"])[0],1)
+        self.assertEqual(run.report["tie_break"]["result"],"inconclusive")
 
     def test_usage(self):
         counts=token_usage(dict(rag=True,embedding_input_tokens=11,turns=[
@@ -712,12 +828,68 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(len(runs),3)
         self.assertEqual(sum(r["token_usage"]["chord_input_tokens"] for r in runs),13)
         self.assertEqual([x["tokens"] for x in runs[0]["chord_prompts"]],[4,3,6])
-        report=write_report(engine.JOBS).read_text(encoding="utf-8")
-        self.assertIn("CHORD CLIP",report)
-        self.assertIn("13 ~",report.split("INDIVIDUAL RUNS")[0])
-        self.assertEqual(report.count("CHORD cached"),2)
+        report=write_report(engine.JOBS)
+        self.assertEqual(report.name,"tokens.csv")
+        self.assertTrue(report.read_bytes().startswith(b"\xef\xbb\xbf"))
+        project,=self.csv_rows(report)
+        self.assertEqual(project["runs"],"3")
+        self.assertEqual(project["chord_clip_input_tokens"],"13")
+        self.assertEqual(project["chord_token_source"],"reconstructed")
+        details=self.csv_rows(report.with_name("token_runs.csv"))
+        self.assertEqual(sum(r["chord_token_source"]=="cached" for r in details),2)
+        self.assertEqual(self.csv_rows(report.with_name("token_calls.csv")),[])
         self.assertEqual(benchmark.chord_summary([r["token_usage"] for r in runs]),
                          dict(median_chord_tokens_per_success=0,reconstructed_chord_counts=1,successes_with_chord_counts=3))
+
+    @staticmethod
+    def csv_rows(path):
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            return list(csv.DictReader(stream))
+
+    def test_csv_usage_groups_jobs_and_keeps_call_detail(self):
+        from usage import write_report
+        name='A long, "quoted" filename · 素材.png'
+        info=dict(method="B4",project_id="abc",project="Walnut",input_file=name,
+                  status="complete",cached=True,rag=True,embedding_input_tokens=17,
+                  workflow_version=4,turns=[
+                      dict(phase="plan",input_tokens=1200,output_tokens=5),
+                      dict(phase="tie_break",attempt=2,input_tokens=11,output_tokens=2)])
+        for key,changes in [("a",{}),("b",dict(status="cancelled")),("c",dict(status="running")),
+                            ("d",dict(project_id="def",status="failed",project="=1+2",turns=[{}]))]:
+            folder=engine.JOBS/key
+            folder.mkdir(parents=True)
+            dump(folder/"metrics.json",dict(info,**changes))
+        bad=engine.JOBS/"bad"
+        bad.mkdir()
+        (bad/"metrics.json").write_text("not json",encoding="utf-8")
+        path=write_report(engine.JOBS)
+        first,second=self.csv_rows(path)
+        self.assertEqual(first["input_file"],name)
+        self.assertEqual((first["project_id"],first["runs"],first["qwen_calls"]),("abc","2","4"))
+        self.assertEqual((first["qwen_input_tokens"],first["qwen_output_tokens"],
+                          first["qwen_total_tokens"]),("2422","14","2436"))
+        self.assertEqual((first["nomic_input_tokens"],first["chord_clip_input_tokens"]),("34","0"))
+        self.assertEqual(second["project_name"],"'=1+2")
+        self.assertEqual(second["qwen_total_tokens"],"")
+        runs=self.csv_rows(path.with_name("token_runs.csv"))
+        self.assertEqual({r["run_id"]:r["status"] for r in runs},
+                         {"a":"complete","b":"cancelled","d":"failed","bad":"unreadable"})
+        calls=self.csv_rows(path.with_name("token_calls.csv"))
+        self.assertEqual(len(calls),5)
+        self.assertEqual((calls[1]["phase"],calls[1]["attempt"],calls[1]["qwen_total_tokens"]),
+                         ("tie_break","2","13"))
+        self.assertEqual(calls[-1]["qwen_total_tokens"],"")
+
+    def test_csv_automatic_run_and_locked_summary(self):
+        info=self.run_ai("B2")
+        path=next(engine.JOBS.glob("*/tokens.csv"))
+        single,=self.csv_rows(path)
+        self.assertEqual(int(single["qwen_total_tokens"]),info["token_usage"]["total_tokens"])
+        self.assertEqual([single],self.csv_rows(engine.JOBS.parent/"token_runs.csv"))
+        self.assertFalse(path.with_suffix(".txt").exists())
+        with patch.object(engine,"write_report",side_effect=PermissionError("open file")):
+            self.assertEqual(self.run_ai("B1")["status"],"complete")
+
 
     def test_offline_project_export(self):
         before=self.p.source.read_bytes()
