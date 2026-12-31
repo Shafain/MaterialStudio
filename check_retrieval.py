@@ -1,10 +1,9 @@
-"""Check note retrieval with a small, labeled development set. No Qwen or Blender."""
+"""Check the complete local Qwen selector on labeled prompts, without Blender."""
 import argparse
 from pathlib import Path
 from types import SimpleNamespace
 
 import advisor
-import guidance
 import references
 from projects import Surface
 from runtime import dump, exclusive_gpu, load
@@ -40,17 +39,23 @@ def evaluate():
         # No filename, preset, image or example can reveal the expected answer.
         project = SimpleNamespace(prompt=prompt, name="", lock=[False]*7,
                                   surface=Surface.values([.5,0,1,1,.12,0,.2]))
-        report = {"models":versions, "guidance":guidance.requirements(project,"")}
+        report = {"models":versions, "turns":[], "seed":42}
         references.retrieve(project,report,snapshot)
         ids = [note["id"] for note in report["retrieved"]]
         rank = ids.index(expected)+1 if expected in ids else None
-        rows.append(dict(prompt=prompt,expected=expected,returned=ids,rank=rank))
+        rows.append(dict(prompt=prompt,expected=expected,returned=ids,rank=rank,
+                         goal=report["guidance"]["goal"],category=report["guidance"]["category"],
+                         intents=report["guidance"]["intents"],
+                         candidates=report["selection"]["full_text_candidates"],
+                         metal=report["guidance"].get("metal_request"),
+                         qwen_calls=len(report["turns"])))
         print(f"{expected:<18} rank {rank or '-'}    {', '.join(ids)}", flush=True)
     return dict(scope="Labeled development prompts, notes only, one expected note per query",
                 embedding_model=advisor.EMBED, digest=versions[advisor.EMBED],
-                rules_hash=references.fingerprint(notes), queries=len(rows),
+                selector_model=advisor.QWEN,selector_digest=versions[advisor.QWEN],
+                rules_hash=references.fingerprint(notes),note_count=len(notes),queries=len(rows),
                 top1=sum(row["rank"]==1 for row in rows),
-                top3=sum(row["rank"] is not None for row in rows), cases=rows)
+                top3=sum(row["rank"] in (1,2,3) for row in rows), cases=rows)
 
 
 if __name__ == "__main__":

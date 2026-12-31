@@ -124,30 +124,37 @@ def metal_request(request):
     return {"name": metal, "finish": finish}
 
 
-def requirements(p, preset, *, category_override=None):
-    """Resolve explicit targets first, then directional constraints. Locks always win."""
+def requirements(p, preset, *, category_override=None, reading=None):
+    """Use Qwen's interpretation in RAG modes. Keep explicit controls and locks authoritative."""
     initial = p.surface.model_dump()
     text = p.prompt.lower().replace("_", " ").replace("’", "'")
-    tags = intents(text)
+    tags = list(reading["intents"]) if reading is not None else intents(text)
     active = positive(text)
-    kind = category_override or category(p.prompt, preset + " " + p.name)
-    metal = metal_request(text) if kind == "Metal" else None
+    kind = category_override or (reading["category"] if reading is not None else category(p.prompt, preset + " " + p.name))
+    metal = None
+    if kind == "Metal":
+        if reading is None:
+            metal = metal_request(text)
+        elif reading["metal_finish"] != "none":
+            metal = {"name": reading["metal_name"].strip() or "metal", "finish": reading["metal_finish"]}
     requested = {}
     warnings = []
 
     def set_range(key, low, high, reason):
         requested[key] = {"min": low, "max": high, "reason": reason}
 
-    gain = initial["color_gain"]
-    if "darken" in tags:
-        set_range("color_gain", .55, max(.55, round(gain-.05,6)), "Darker than the starting material")
-    elif "brighten" in tags:
-        set_range("color_gain", min(1.35, round(gain+.05,6)), 1.35, "Brighter than the starting material")
     normal = initial["normal_strength"]
-    if "less-detail" in tags:
-        set_range("normal_strength", 0, max(0, round(normal-.05,6)), "Reduce surface detail")
-    elif "more-detail" in tags:
-        set_range("normal_strength", min(1.5,round(normal+.05,6)), 1.5, "Increase surface detail")
+    # A model's description alone must never change a slider in RAG modes.
+    if reading is None:
+        gain = initial["color_gain"]
+        if "darken" in tags:
+            set_range("color_gain", .55, max(.55, round(gain-.05,6)), "Darker than the starting material")
+        elif "brighten" in tags:
+            set_range("color_gain", min(1.35, round(gain+.05,6)), 1.35, "Brighter than the starting material")
+        if "less-detail" in tags:
+            set_range("normal_strength", 0, max(0, round(normal-.05,6)), "Reduce surface detail")
+        elif "more-detail" in tags:
+            set_range("normal_strength", min(1.5,round(normal+.05,6)), 1.5, "Increase surface detail")
     if re.search(r"\b(non[- ]?metallic|dielectric)\b", active) or re.search(
             r"\b(no metalness|without (?:a )?metal(?:ness|lic)|not (?:a )?metal(?:lic)?|"
             r"avoid (?:a )?metallic|(?:don't|do not) make it metallic)\b", text):
@@ -179,6 +186,8 @@ def requirements(p, preset, *, category_override=None):
                 warnings.append(f"Locked {name.replace('_',' ')} overrides the request.")
     result = {"category": kind, "intents": tags, "bounds": requested,
               "warnings": warnings, "initial_normal": normal}
+    if reading is not None:
+        result["goal"] = reading["goal"]
     if metal and "metalness" not in requested:
         if p.lock[1]:
             if not any("Locked metalness" in w for w in warnings):

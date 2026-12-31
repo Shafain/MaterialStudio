@@ -1,0 +1,514 @@
+{
+  "workflow_version": 5,
+  "models": {
+    "qwen3.5:4b": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+    "nomic-embed-text:latest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+  },
+  "cases_hash": "4a26c7cfab250fa6437a01cb12d215db512041a50e27bb895159db269dc2be30",
+  "rules_hash": "c4cc1213d04a15287a81bb262243191d792c22f12829650a84d19a5a80ff336f",
+  "notes": 124,
+  "scope": "Fresh requests. B2 first proposals. No rendering or user ratings.",
+  "summary": {
+    "F": {
+      "requests": 8,
+      "passed": 5,
+      "checks": 28,
+      "raw_passed": 5,
+      "raw_matches": 24,
+      "matches": 24
+    }
+  },
+  "cases": [
+    {
+      "id": "F01",
+      "prompt": "Replace the stone with a brushed brass countertop. I want the bare metal visible, no varnish.",
+      "passed": false,
+      "notes": [],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "brighten",
+          "mixed metal"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.41,
+        "goal": "Replace the stone with a brushed brass countertop. I want the bare metal visible, no varnish.",
+        "metal_request": {
+          "name": "brass",
+          "finish": "mixed metal"
+        }
+      },
+      "initial": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw": {
+        "roughness": 0.85,
+        "metalness": 0.92,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "applied": {
+        "roughness": 0.85,
+        "metalness": 0.92,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw_misses": [
+        "roughness",
+        "coat_weight"
+      ],
+      "misses": [
+        "roughness",
+        "coat_weight"
+      ],
+      "tokens": {
+        "input_tokens": 4188,
+        "output_tokens": 229,
+        "total_tokens": 4417,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 27
+      }
+    },
+    {
+      "id": "F02",
+      "prompt": "The result should feel like a dry red brick, with a dull sandy face and no metallic reflection.",
+      "passed": true,
+      "notes": [
+        "exterior-brick"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "dry"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "The result should feel like a dry red brick, with a dull sandy face and no metallic reflection."
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.82,
+        "metalness": 0.0,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.82,
+        "metalness": 0.0,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3727,
+        "output_tokens": 221,
+        "total_tokens": 3948,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 26
+      }
+    },
+    {
+      "id": "F03",
+      "prompt": "Keep the leather and all its creases. Give it a damp shine and darken its color slightly.",
+      "passed": true,
+      "notes": [
+        "wet-film"
+      ],
+      "interpretation": {
+        "category": "Leather",
+        "intents": [
+          "wet"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Keep leather texture, dampen surface, darken color"
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.32,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 0.95,
+        "height": 0.32,
+        "coat_weight": 0.55,
+        "coat_roughness": 0.18
+      },
+      "applied": {
+        "roughness": 0.32,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 0.95,
+        "height": 0.32,
+        "coat_weight": 0.55,
+        "coat_roughness": 0.18
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3769,
+        "output_tokens": 228,
+        "total_tokens": 3997,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 28
+      }
+    },
+    {
+      "id": "F04",
+      "prompt": "Oxidation covers three fifths of my copper panel. Represent the remaining exposed copper with a single metal slider.",
+      "passed": true,
+      "notes": [
+        "mixed-share"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "brighten",
+          "mixed metal"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "Represent exposed copper with a single metal slider",
+        "metal_request": {
+          "name": "copper",
+          "finish": "mixed metal",
+          "area_target": {
+            "quote": "three fifths",
+            "exposed_share": 0.4
+          }
+        }
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.36,
+        "metalness": 0.4,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.36,
+        "metalness": 0.4,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 5284,
+        "output_tokens": 233,
+        "total_tokens": 5517,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 4,
+        "embedding_input_tokens": 28
+      }
+    },
+    {
+      "id": "F05",
+      "prompt": "Only change the strength of the clear top layer to 65 percent. Everything else stays as it was.",
+      "passed": false,
+      "notes": [
+        "chalk"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "coat"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.41,
+        "goal": "reduce gloss"
+      },
+      "initial": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.26,
+        "coat_roughness": 0.18
+      },
+      "applied": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.26,
+        "coat_roughness": 0.18
+      },
+      "raw_misses": [
+        "coat_weight"
+      ],
+      "misses": [
+        "coat_weight"
+      ],
+      "tokens": {
+        "input_tokens": 3660,
+        "output_tokens": 192,
+        "total_tokens": 3852,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 26
+      }
+    },
+    {
+      "id": "F06",
+      "prompt": "Make it look like enamelled tile with a very smooth glossy glaze. Keep the original brightness.",
+      "passed": true,
+      "notes": [
+        "enamel"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "polish"
+        ],
+        "bounds": {
+          "color_gain": {
+            "min": 1.0,
+            "max": 1.0,
+            "reason": "Keep the starting value"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Make it look like enamelled tile with a very smooth glossy glaze. Keep the original brightness."
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.15,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.45,
+        "coat_roughness": 0.18
+      },
+      "applied": {
+        "roughness": 0.15,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.45,
+        "coat_roughness": 0.18
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3703,
+        "output_tokens": 211,
+        "total_tokens": 3914,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 26
+      }
+    },
+    {
+      "id": "F07",
+      "prompt": "I want 20% more roughness, and make it darker by setting brightness to 0.70. Keep the metalness.",
+      "passed": false,
+      "notes": [
+        "soft-glare"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "more-detail"
+        ],
+        "bounds": {
+          "metalness": {
+            "min": 0.97,
+            "max": 0.97,
+            "reason": "Keep the starting value"
+          },
+          "color_gain": {
+            "min": 0.7,
+            "max": 0.7,
+            "reason": "Explicit target"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "darken"
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.43,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 0.7,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.43,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 0.7,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [
+        "roughness"
+      ],
+      "misses": [
+        "roughness"
+      ],
+      "tokens": {
+        "input_tokens": 3786,
+        "output_tokens": 198,
+        "total_tokens": 3984,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 31
+      }
+    },
+    {
+      "id": "F08",
+      "prompt": "Move away from the mirror gloss. Give the stone a chalky finish, but leave its color and the normal strength alone.",
+      "passed": true,
+      "notes": [
+        "chalk"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.41,
+        "goal": "Give the stone a chalky finish, but leave its color and the normal strength alone."
+      },
+      "initial": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw": {
+        "roughness": 0.85,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.05
+      },
+      "applied": {
+        "roughness": 0.85,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.05
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 5051,
+        "output_tokens": 339,
+        "total_tokens": 5390,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 4,
+        "embedding_input_tokens": 31
+      }
+    }
+  ]
+}

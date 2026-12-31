@@ -292,7 +292,7 @@ def study_corpus(trials, profile):
 
 
 def warm_vectors(snapshot):
-    docs=[r["text"] for r in snapshot["rules"]]
+    docs=[references.document_text(r) for r in snapshot["rules"]]
     docs.extend(r["category"]+". "+r["caption"] for r in snapshot["examples"])
     start=perf_counter()
     with exclusive_gpu():

@@ -145,17 +145,22 @@ function showProposal(raw){
  })
  const refs=q('planrefs'),examples=[]
  refs.replaceChildren();q('plansources').hidden=!(plan.rules.length+plan.examples.length)
+ if(plan.guidance.goal){
+  q('plansources').hidden=false
+  paragraph(refs,'Qwen’s reading of your request · '+plan.guidance.goal)
+  if(!(plan.rules.length+plan.examples.length))paragraph(refs,'Qwen found no useful references for this edit.','muted')
+ }
  q('plansources').open=!!plan.examples.length
  for(const item of plan.examples){
   const lab=document.createElement('label'),check=document.createElement('input')
   check.type='checkbox';check.checked=true;lab.className='option'
   check.onchange=dirty;examples.push([check,item.id])
-  lab.append(check,document.createTextNode(item.category+' · '+item.caption));refs.append(lab)
+  lab.append(check,document.createTextNode(referenceTitle(item,item.category+' · '+item.caption)));refs.append(lab)
  }
  for(const note of plan.rules){
   const card=document.createElement('div');card.className='rule'
   const title=document.createElement('b')
-  title.textContent=note.id+(note.score==null?'':' · Match '+note.score.toFixed(3))
+  title.textContent=referenceTitle(note,note.topic||note.id)
   card.append(title,document.createTextNode(note.text))
   paragraph(card,note.source,'muted');refs.append(card)
  }
@@ -297,6 +302,10 @@ function table(el,rows){
  const t=document.createElement('table')
  for(const row of rows){const tr=t.insertRow();for(const value of row)tr.insertCell().textContent=value}
  el.append(t)
+}
+function referenceTitle(item,title){
+ if(item.rank!=null)return 'Qwen #'+item.rank+' · '+title
+ return title+(item.score==null?'':' · Match '+item.score.toFixed(3))
 }
 function paragraph(el,text,cls='lab-note'){
  const node=document.createElement('div');node.className=cls;node.textContent=text;el.append(node)
@@ -494,13 +503,21 @@ function viewRun(){
   if(checks.length)table(d,checks.map(([key,b])=>[fieldTitle(key),b.reason,b.min===b.max?b.min:b.min+' – '+b.max]))
   if(changes.length)table(d,changes)
  }
+ if(r.guidance?.goal){
+  const d=detailBox(rules,'How Qwen understood the request',true)
+  paragraph(d,r.guidance.goal)
+  paragraph(d,[r.guidance.category,...r.guidance.intents].join(' · '),'muted')
+  if(r.selection)paragraph(d,'Qwen chose '+(r.retrieved||[]).length+' of '+r.selection.catalog_size+' shader notes.','muted')
+  const area=r.guidance.metal_request?.area_target
+  if(area)paragraph(d,'Qwen read “'+area.quote+'” as '+(area.exposed_share*100).toFixed(1)+'% exposed metal.')
+ }
  if(r.eligible_examples!=null){
   const list=r.examples||[]
   const d=detailBox(rules,'Retrieved examples · '+list.length,!!list.length)
   if(!list.length)paragraph(d,r.eligible_examples?'No close matches for this request.':'No eligible examples yet. Using shader notes.')
   for(const e of list){
    const card=document.createElement('div'),title=document.createElement('b')
-   card.className='rule';title.textContent=e.category+' · '+e.rating+'/5 · Match '+e.score.toFixed(3)
+   card.className='rule';title.textContent=referenceTitle(e,e.category+' · '+e.rating+'/5')
    card.append(title,document.createTextNode(e.caption))
    paragraph(card,'Roughness '+e.material.roughness+' · Metalness '+e.material.metalness+' · Brightness '+e.material.color_gain,'muted')
    d.append(card)
@@ -510,7 +527,7 @@ function viewRun(){
   const d=detailBox(rules,(r.method==='ALL'?'All shader notes':'Retrieved shader notes')+' · '+r.retrieved.length)
   for(const note of r.retrieved){
    const card=document.createElement('div'),title=document.createElement('b')
-   card.className='rule';title.textContent=note.id+(note.score==null?'':' · Match '+note.score.toFixed(3))
+   card.className='rule';title.textContent=referenceTitle(note,note.topic||note.id)
    card.append(title,document.createTextNode(note.text));paragraph(card,note.source,'muted')
    if(note.semantic!=null)paragraph(card,'Text similarity '+note.semantic.toFixed(3)+(note.category_match?' · Category match':'')+(note.matched?.length?' · '+note.matched.join(', '):''),'muted')
    d.append(card)

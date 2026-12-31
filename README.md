@@ -16,7 +16,7 @@ Material Studio turns a single color texture into an editable material. The user
 |---|---|
 | Local inference | Ubisoft CHORD, Qwen3.5 4B, and Nomic Embed Text run on the laptop. Model weights stay fixed. |
 | Rendering | A fast editor preview, interactive Cycles updates, and editable Blender exports work on the RTX 4060 Laptop GPU. |
-| Engineering checks | 50 automated tests passed, including B4 tie handling and CSV token reporting. Separate desktop and GPU checks covered upload, AI planning, rendering and export. |
+| Engineering checks | 56 automated tests cover retrieval, tool validation, B4 tie handling, token accounting and other behavior. [Model checks](RAG.md#measuring-request-matching) use the actual local models. |
 | Completed study | 8 inputs × 5 workflows × 2 repetitions. All 80 scenes reopened in Blender and all 400 exported maps passed file checks. |
 | Open question | Which workflow produces the most convincing material for a person viewing it? No independent human scores have been collected in this snapshot. |
 
@@ -73,7 +73,7 @@ For a demonstration with no model calls, use the three included samples and thei
 | Open the supplied `.blend` directly | Blender. Use **Z → Rendered** or **F12**. |
 | Estimate maps for a new input image | A separate local CHORD checkout, its CUDA Python environment, and cached model files |
 | Ask for B1 or ALL suggestions on a prepared texture | Ollama and `qwen3.5:4b` |
-| Search for relevant rules or examples | Ollama with `nomic-embed-text:latest` and the desktop FAISS dependency |
+| Choose relevant shader notes or examples | Ollama with `qwen3.5:4b`, `nomic-embed-text:latest` and the desktop FAISS dependency |
 | Use Live Cycles, B3/B4 review, render a new reference, or create a new Blender scene | Blender with an NVIDIA OptiX device |
 | Reproduce the full study | All components above and the eight files referenced by [tasks.json](tasks.json) in the CHORD examples directory |
 
@@ -182,7 +182,7 @@ Color texture → prepared RGB → cached maps or CHORD inference → derive rel
 
 ### 2. Interpret the request
 
-[guidance.py](guidance.py) extracts material categories, finish cues, numeric targets, directions, and values the user wants to preserve. It handles common negations and measures relative requests against the starting settings throughout the run.
+In B2, B3 and B4, Qwen reads the request and input image, identifies the intended material and finish, and summarizes the goal. [guidance.py](guidance.py) checks exact values, common preservation phrases and slider limits. It measures relative targets against the original controls throughout the run. B1 and ALL keep a simpler parser for comparison. The editor also accepts an explicit category correction.
 
 | Example from a starting roughness of 0.38 | Interpretation |
 |---|---|
@@ -201,19 +201,19 @@ The sliders display rounded values. The English parser is heuristic. Use an expl
 
 ### 3. Retrieve relevant context
 
-Read the [RAG walkthrough and course evaluation](RAG.md) for the steel example, source notes, scoring details, reproducible checks and a short explanation for a teacher.
+Read the [RAG walkthrough and evaluation](RAG.md) for the complete decision process, example cases, measured results and commands to repeat the checks.
 
-[references.py](references.py) builds a search query from the English request and material category. **Nomic Embed Text** embeds text through Ollama. FAISS CPU searches normalized vectors by inner product. Document embeddings are cached by text and model version. The search query is embedded for the current request.
+Workflow 5 removes keyword and material-category weights from reference selection. [references.py](references.py) embeds the unmodified request with **Nomic Embed Text**. FAISS orders the topics by cosine similarity. Qwen sees every topic, including the last one. Only Qwen chooses and ranks which references reach the planner.
 
-- **Shader notes.** [rules.json](rules.json) contains 14 notes covering finishes, color, surface detail, coating, metal masks, and material families. Category and conflict checks remove unsuitable notes. A rule without a matching cue or category needs at least 0.75 text similarity. For a recognized metal request, a matching cue is required. The ranking combines 60% semantic similarity, 25% intent match, and 15% category match. At most three notes reach Qwen.
-- **Approved examples.** An example must be approved, enabled, and rated at least 4 out of 5. The search filters incompatible requests and mismatched known categories. Ranking combines semantic match, category, shared cues or words, CHORD roughness and metalness similarity, and the saved rating. At most two qualifying examples reach Qwen.
-- **What Qwen receives.** The prompt includes note text and compact example metadata such as the caption, controls, map modes, estimates, and rating. Saved example images stay in the library for inspection. The user's current texture is the vision input. The current Cycles render becomes another vision input during review.
+- **Shader notes.** [rules.json](rules.json) contains 124 notes. Qwen reads the topic catalog, proposes up to three notes and then examines their complete text alongside the first 12 semantic matches. It can keep, replace, reorder or reject them. The final plan receives at most three notes. There is no required minimum or numeric relevance threshold.
+- **Approved examples.** The local library requires explicit approval, an enabled entry and a rating of at least 4/5. Among up to 12 nearby captions, Qwen can select up to two examples. The study excludes held-out sources and freezes the library. No category filter or hand-weighted ranking chooses the winners.
+- **What the planner sees.** The original request takes priority over the model summary. The input includes current settings, the texture, constraints, chosen note text and compact example metadata. A visual review adds the current Cycles preview. Example images remain in the library. In Lab, **Qwen #1** indicates selection order. Older runs may display their original match score.
 
-This design lets a user change what the system retrieves by editing notes or approving examples. Saving an example changes future context. The model weights stay fixed.
+The two selection calls appear as `retrieve` and `select_notes` in `data/token_calls.csv`. They count toward total Qwen usage and the retrieval stage time. The usual B2 run now takes three Qwen calls including the material plan. Repairs and user-requested replans add calls. A malformed selection gets one repair attempt. If it still fails, the app reports an error. It never silently substitutes an embedding ranking.
 
 ### 4. Plan and apply a material operation
 
-[advisor.py](advisor.py) communicates with local Ollama. [engine.py](engine.py) sends the texture, request, current and starting controls, CHORD averages, locked values, map modes, ranges, and available context to **Qwen3.5 4B**. The current configuration uses a 6144-token context, temperature 0.12, a 380-token generation limit, and structured JSON output.
+[advisor.py](advisor.py) communicates with local Ollama. [engine.py](engine.py) sends the texture, request, current and starting controls, CHORD averages, locked values, map modes, ranges, and available context to **Qwen3.5 4B**. The default context holds 6,144 tokens. ALL uses 12,288 for the expanded guide. Both use temperature 0.12, a 380-token generation limit and structured JSON output.
 
 The following is an **illustrative response**, included to document the interface. It is separate from the study records.
 
@@ -245,7 +245,7 @@ The visual workflows render the first validated proposal using Blender Cycles. Q
 |---|---|---|
 | B0 | Scripted preset | Study only. Applies fixed prompt rules to CHORD estimates without a language model. |
 | B1 | Qwen single pass | One vision-guided plan without retrieval or visual review. |
-| B2 | RAG single pass | B1 plus retrieved shader notes and any relevant approved examples. |
+| B2 | RAG single pass | Two Qwen reference selection steps followed by one vision-guided material proposal. |
 | B3 | Visual review | B2 plus up to two revisions. Keeps the last distinct pass. |
 | B4 | Best visual result | Default. Uses the review loop, then chooses among eligible passes. |
 | ALL | All shader notes | Sends the complete rulebook once without embeddings or saved examples. Used in the optional notes comparison. |
@@ -264,7 +264,7 @@ The image comparison is a heuristic for the studio's aligned previews. It measur
 
 These scores are internal selection signals. Independent human evaluation is still required to assess visual quality.
 
-**Older projects.** [workflows.py](workflows.py) now uses workflow version 4. The bundled study used version 3, where equal finish checks and visual scores always favored the earlier render. Its results are unchanged. Start a new study to measure version 4. A historical B2 record without a workflow version represented the earlier full review. The UI labels it accordingly and migrates that editor mode to B4. Use the saved version and method together when interpreting old logs.
+**Older projects.** [workflows.py](workflows.py) uses version 5 for model-selected references. Version 4 introduced the extra B4 tie checks. The bundled study used version 3, where equal finish checks and visual scores favored the earlier render. Its results are unchanged. Start a new study to measure version 5. A historical B2 record without a workflow version represented the earlier full review. The UI labels it accordingly and migrates that editor mode to B4.
 
 ## Rendering
 
@@ -346,7 +346,7 @@ On the original laptop, the dashboard reads `evaluation/` and supports resuming 
 
 ## Study results
 
-The recorded study predates the adaptive metal estimates and updated retrieval filters. The [note retrieval check](results/retrieval_check.json) and steel wall examples in [RAG.md](RAG.md) are separate development checks. They are excluded from the 80 original trials.
+The 80-trial study and [historical retrieval check](results/retrieval_check.json) predate the current selector. The [version 5 retrieval check](results/retrieval_v5.json) and [32 request checks](results/intent_v5.json) use the expanded library. They are separate development results. The timing figures below describe the earlier study.
 
 **Study ID `5f95c99532` · Full design · Completed on the RTX 4060 Laptop GPU**
 
@@ -398,6 +398,14 @@ Use PowerShell from the folder containing `app.py`. The tests use isolated tempo
 
 ```powershell
 & .\.venv\Scripts\python.exe -B -m unittest -v
+```
+
+For actual Qwen and Nomic inference on the three agents’ requests, run the following checks. The [RAG guide](RAG.md#measuring-request-matching) explains the test criteria and limitations. The output files are separate from the supplied results.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -X utf8 check_intent.py --output data/intent_repeat.json
+& .\.venv\Scripts\python.exe -B -X utf8 check_intent.py --fresh --output data/fresh_repeat.json
+& .\.venv\Scripts\python.exe -B -X utf8 check_retrieval.py --output data/retrieval_repeat.json
 ```
 
 The commands below validate the planned inputs without starting inference. They require the CHORD example files listed in `tasks.json`.
@@ -466,7 +474,7 @@ To replace the shareable measurements after collecting new evidence, run `study_
 | Relative location | Contents | In the ZIP |
 |---|---|---|
 | `assets/` and `demo/` | Original samples, prepared maps, and an example comparison scene | Yes |
-| `results/` | Shareable study summary, 80 trial rows, dashboard data, and a separate note retrieval check | Yes |
+| `results/` | Shareable study summary, 80 trial rows, dashboard data and separate retrieval and request checks | Yes |
 | `data/last.json` and `data/projects/<id>/` | Last open project, imported original, working texture, optional mask, settings, and history | No |
 | `data/cache/` | Prepared CHORD estimates by input hash and cached text vectors | No |
 | `data/examples/` | Approved local references with captions, settings, source copies, and renders | No |
@@ -506,10 +514,10 @@ The current system is ready for a course demonstration. A useful next step is to
 - In Live Cycles, change roughness and metalness. The edited render should change while the original stays fixed. Changing geometry should update both sides.
 - Open the rebuilt ZIP in a clean writable directory. Confirm **Lab → Study** shows the recorded results, then open the report and CSV without local projects or private study logs.
 
-The 50 automated tests are included in the project. The additional desktop and real GPU checks were performed separately on the development laptop. Screens from 920 × 640 through 1920 × 1080 were exercised. The clean-package check confirmed that the dashboard could display all 80 results without the private study directory.
+The 56 automated tests are included in the project. The additional desktop and real GPU checks were performed separately on the development laptop. Screens from 920 × 640 through 1920 × 1080 were exercised. The clean-package check confirmed that the dashboard could display all 80 results without the private study directory.
 
 ### Short explanation for a teacher
 
-> I built a local application that turns a color image and an English request into an editable PBR material. Ubisoft CHORD estimates the maps. Qwen uses the texture, retrieved shader guidance, and my constraints to propose settings. Blender renders the surface, and Qwen can revise it up to twice. I compared five workflows across 80 trials and measured time, GPU memory, tokens, corrections, and export integrity. Every scene reopened successfully. Independent ratings are the remaining step for measuring visual preference.
+> I built a local application that turns a color image and an English request into an editable PBR material. CHORD estimates maps from the texture. Qwen interprets the requested change, chooses references from 124 shader notes and proposes seven Blender settings. The user can correct the plan. Blender renders the surface, and Qwen can revise it up to twice. I test how well it follows requests by comparing the proposed and applied controls with predefined targets. My earlier 80-trial study measured the previous workflow. Independent visual ratings are still pending.
 
 The shader notes draw on the [Blender Principled BSDF manual](https://docs.blender.org/manual/en/latest/render/shader_nodes/shader/principled.html) and the [Adobe PBR guide](https://www.adobe.com/us/learn/substance-3d-designer/web/the-pbr-guide-part-2). The code and documentation were developed with OpenAI Codex assistance.

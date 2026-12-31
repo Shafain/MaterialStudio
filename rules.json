@@ -1,93 +1,746 @@
 [
   {
     "id": "wet-film",
-    "intents": ["wet"],
-    "avoid": ["matte"],
+    "topic": "Wet film, rain or damp surfaces",
     "source": "Blender Principled BSDF + project preset",
     "text": "For wet, rain-soaked, damp or lacquered surfaces use a thin glossy coat. Keep stone nonmetallic. Try coat_weight 0.35-0.65, coat_roughness 0.11-0.23 and roughness 0.2-0.38. Keep enough variation to see the grain."
   },
   {
     "id": "matte",
-    "intents": ["matte", "dry"],
-    "avoid": ["wet"],
+    "topic": "Reduce shine, matte finish, broad reflections",
     "source": "Blender Principled BSDF + project preset",
     "text": "Dry, weathered and matte finishes have broader highlights. Try raising roughness to 0.65-0.9 and reducing coat_weight to zero. Preserve contrast in the underlying pattern."
   },
   {
     "id": "polish",
-    "intents": ["polish"],
-    "avoid": ["wet"],
+    "topic": "Polish, smoother metal or sharper highlights",
     "source": "Blender Principled BSDF + project preset",
     "text": "Smooth or polished surfaces have sharper reflections. Lower roughness to 0.12-0.32. Polishing does not change metal classification. Keep color_gain near 1 for faithful albedo."
   },
   {
     "id": "dielectric",
-    "categories": ["Stone", "Asphalt", "Fabric", "Leather", "Wood", "Plastic"],
+    "topic": "Nonmetallic materials and everyday plastic",
     "source": "Adobe PBR Guide 2",
     "text": "Stone, concrete, fabric, leather, wood, moss, clay and brick are nonmetals. Choose metalness 0 for these materials even when wet or polished. Their highlights are controlled by roughness and surface layers."
   },
   {
     "id": "metal-mask",
-    "categories": ["Metal", "Other"],
-    "intents": ["mixed metal", "covered metal"],
-    "avoid": ["exposed metal", "metal surface"],
+    "topic": "Paint chips and partially visible metal",
     "source": "Adobe PBR Guide 2",
     "text": "Opaque paint and thick rust hide a metal substrate. Chips, patches of rust and grime can leave some steel exposed. Estimate the visible share from the request and image. Preserve existing mask detail. A single slider can only approximate partial coverage on a flat mask."
   },
   {
     "id": "detail",
-    "intents": ["detail"],
+    "topic": "Preserve or emphasize seams and relief",
     "source": "Blender Principled BSDF + project preset",
     "text": "Retain existing cracks, grooves, raised details, grain and seams by keeping normal_strength near 1. Use 1.05-1.25 to emphasize gentle relief. Preserving the original base color uses color_gain 1."
   },
   {
     "id": "base-color",
-    "intents": ["darken", "brighten"],
+    "topic": "Brightness and base color gain",
     "source": "Adobe PBR Guide 2",
     "text": "Base color excludes scene highlights and cast shadows. Preserve the existing gain unless a change is requested. For a darker finish reduce color_gain relative to its starting value. To brighten it increase color_gain slightly. Avoid clipping highlights."
   },
   {
     "id": "coat",
-    "intents": ["coat"],
+    "topic": "Clear coat strength and roughness",
     "source": "Blender Principled BSDF",
     "text": "Coat weight controls the strength of the surface layer. Coat roughness controls how sharp the coat reflection looks. A zero coat leaves only the underlying shader."
   },
   {
     "id": "woven-fabric",
-    "categories": ["Fabric"],
+    "topic": "Woven cotton and cloth",
     "source": "Project textile study",
     "text": "Woven textiles, cloaks and fabric are dielectric. For a dark coated twill or rain cape keep the weave visible with normal_strength 1.1 to 1.4, try roughness 0.28 to 0.44, coat_weight 0.32 to 0.55 and coat_roughness 0.18 to 0.28. Keep dry cotton and wool matte."
   },
   {
     "id": "unpainted-metal",
-    "categories": ["Metal"],
-    "intents": ["metal surface", "exposed metal"],
-    "avoid": ["covered metal", "mixed metal"],
+    "topic": "Steel walls and visibly exposed metal",
     "source": "Adobe PBR Guide 2 · Metalness",
     "text": "For a steel wall, judge how much metal is visible. Clean bare metal can be fully metallic. Worn surfaces can have uneven deposits that cover some metal. Use the visible texture to estimate any mixture. Scratches, brushing or a matte finish alone affect roughness, not how much metal is exposed."
   },
   {
     "id": "road-asphalt",
-    "categories": ["Asphalt"],
+    "topic": "Dry road asphalt and aggregate",
     "source": "Project surface guidance",
     "text": "Asphalt is a nonmetal with fine aggregate. For a dry road start near roughness 0.8, no coat and moderate normal detail. For damp tarmac add a thin reflective coat and keep the pebbled texture."
   },
   {
     "id": "natural-stone",
-    "categories": ["Stone"],
+    "topic": "Rough rock and granite",
     "source": "Project surface guidance",
     "text": "On natural rock keep metalness zero. A dry stone face has uneven high roughness, granular normals and little or no clear coat. Polished marble can reflect light while retaining its vein pattern."
   },
   {
     "id": "leather-grain",
-    "categories": ["Leather"],
+    "topic": "Natural leather creases and pores",
     "source": "Project leather preset",
     "text": "Leather has pores and creases. Maintain normal strength near 1 and zero metalness. A satin leather finish has a broad base reflection and a smoother coat. Reduce linear color gain for a darker finish."
   },
   {
     "id": "wood-grain",
-    "categories": ["Wood"],
+    "topic": "Wood boards and natural walnut grain",
     "source": "Project wood preset",
     "text": "Wood grain should stay visible through a varnish. Use nonmetallic shading. A satin varnish adds a softened coat reflection without erasing fine grain or changing the base color."
+  },
+  {
+    "id": "brushed-alloy",
+    "topic": "Directional brushing on nickel and aluminum",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep exposed alloy metallic. Broaden the reflection across fine parallel marks. Retain existing brushing in the normal map because the controls cannot generate directional scratches."
+  },
+  {
+    "id": "mirror-chrome",
+    "topic": "Mirror chrome and polished trim",
+    "source": "Material Studio · shader guidance",
+    "text": "Clean chrome needs a high exposed metal fraction and very low roughness. Limit bump on smooth trim and keep reflections distinct from painted white streaks in the input."
+  },
+  {
+    "id": "bead-blasted",
+    "topic": "Bead blasted metal",
+    "source": "Material Studio · shader guidance",
+    "text": "A blasted metal surface scatters a broad highlight. Increase roughness. Blasting alone leaves bare metal highly metallic, so preserve existing high metalness. Keep height subtle to avoid oversized pits."
+  },
+  {
+    "id": "cast-iron",
+    "topic": "Heavy cast iron and casting pits",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep the broad granular normal variation on cast iron. Treat rust, seasoning and black paint as separate coverage decisions from the coarse casting itself."
+  },
+  {
+    "id": "galvanized",
+    "topic": "Zinc coated galvanized steel",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep exposed zinc metallic with moderately broad reflections. Retain the existing crystalline pattern through roughness variation rather than raised flakes."
+  },
+  {
+    "id": "copper-patina",
+    "topic": "Copper and bronze with green patina",
+    "source": "Material Studio · shader guidance",
+    "text": "Oxidized deposits interrupt conductive reflections. Preserve the contrast between exposed rivets and covered recesses when the mask already contains it. Avoid polishing the entire texture uniformly."
+  },
+  {
+    "id": "brass-trim",
+    "topic": "Aged brass fixtures",
+    "source": "Material Studio · shader guidance",
+    "text": "Distinguish a dull, scratched brass fixture from one hidden beneath tarnish. Preserve metal response at exposed edges, broaden highlights in worn areas and keep existing decorative relief."
+  },
+  {
+    "id": "gold-leaf",
+    "topic": "Gilding and gold leaf",
+    "source": "Material Studio · shader guidance",
+    "text": "Intact gilding reflects as metal. Worn gaps can expose a nonmetallic substrate. Retain the existing mask and limit height because leaf is thin."
+  },
+  {
+    "id": "anodized",
+    "topic": "Anodized aluminum",
+    "source": "Material Studio · shader guidance",
+    "text": "Anodized metal can have colored, softened reflections. Retain visible metallic response and broaden the highlight for a satin finish. These controls approximate the oxide layer."
+  },
+  {
+    "id": "opaque-paint",
+    "topic": "Steel hidden under intact opaque paint",
+    "source": "Material Studio · shader guidance",
+    "text": "Shade continuous opaque paint as a dielectric even over metal. Metalness follows the visible coating. Choose gloss using roughness and reserve a coat for an actual clear layer."
+  },
+  {
+    "id": "rust-layer",
+    "topic": "Heavy corrosion and oxide deposits",
+    "source": "Material Studio · shader guidance",
+    "text": "Continuous rust is a rough dielectric layer. Preserve pits without turning them into high spikes. Only visible intact metal should contribute a metallic response."
+  },
+  {
+    "id": "scratched-steel",
+    "topic": "Fine scratches on steel",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep metalness high on clean scratched steel. Increase fine surface variation before increasing height. Scratches need existing texture information to have a direction."
+  },
+  {
+    "id": "oily-steel",
+    "topic": "Machine oil on metal",
+    "source": "Material Studio · shader guidance",
+    "text": "A thin oil film can add a smooth highlight over visible steel. Keep the base response metallic where exposed and try a modest coat before darkening the entire albedo."
+  },
+  {
+    "id": "chain-links",
+    "topic": "Dark gaps and chain links",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep dark openings in the color map and the existing link normals. Sharpen reflections on exposed links with roughness. Strong height can create a false rim around gaps."
+  },
+  {
+    "id": "engraved-armor",
+    "topic": "Etched armor and engraved relief",
+    "source": "Material Studio · shader guidance",
+    "text": "Retain incised lines and panel boundaries. Use moderately strong normal detail with controlled height to keep engravings readable under moving highlights."
+  },
+  {
+    "id": "mixed-share",
+    "topic": "Explicit fraction of exposed versus covered metal",
+    "source": "Material Studio · shader guidance",
+    "text": "For a uniform approximation, convert the requested exposed share to metalness. If the user specifies the covered fraction, use its complement. A patterned mask can already encode the distribution."
+  },
+  {
+    "id": "clear-over-metal",
+    "topic": "Transparent sealant over bare metal",
+    "source": "Material Studio · shader guidance",
+    "text": "A clear protective film adds its own reflection while the metal remains visible underneath. Keep base metalness and adjust coat weight separately from coat roughness."
+  },
+  {
+    "id": "powder-coat",
+    "topic": "Powder coated metal",
+    "source": "Material Studio · shader guidance",
+    "text": "Opaque powder coating has a nonmetallic outer surface. A restrained granular normal and broad reflection can suggest the coating. Use visible chips only where present."
+  },
+  {
+    "id": "foil",
+    "topic": "Crumpled metallic foil",
+    "source": "Material Studio · shader guidance",
+    "text": "Large folds distort reflections through normals even when the local surface is smooth. Keep metalness high on unpainted foil and avoid using roughness to erase the folds."
+  },
+  {
+    "id": "wet-cobble",
+    "topic": "Rain on stone cobbles",
+    "source": "Material Studio · shader guidance",
+    "text": "Preserve joints and rounded stone variation. A smoother water film adds highlights over the rough stone. Keep metalness zero and avoid flattening the joints."
+  },
+  {
+    "id": "damp-pavement",
+    "topic": "Damp pavement after rain",
+    "source": "Material Studio · shader guidance",
+    "text": "Retain asphalt aggregate and apply a restrained smooth film. Keep the base nonmetallic. Damp pavement can have mild sheen without the mirror response of standing water."
+  },
+  {
+    "id": "puddles",
+    "topic": "Puddles in low areas",
+    "source": "Material Studio · shader guidance",
+    "text": "Low areas need a spatial wetness mask for local puddles. The global coat approximates a film across the whole material. Keep raised features legible and explain this limitation."
+  },
+  {
+    "id": "concrete",
+    "topic": "Dry poured concrete",
+    "source": "Material Studio · shader guidance",
+    "text": "Use broad, low intensity reflections with zero metalness. Retain small air holes in the normal signal and avoid a smooth clear layer on untreated concrete."
+  },
+  {
+    "id": "sealed-concrete",
+    "topic": "Sealed concrete floor",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep the concrete substrate dielectric. Use a modest top layer for floor sealer, preserving the mottled surface without turning every pore into a deep bump."
+  },
+  {
+    "id": "polished-marble",
+    "topic": "Polished marble and veins",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep marble nonmetallic. Lower roughness for a clean reflection, retain vein colors and keep height low where veins run through a smooth cut face."
+  },
+  {
+    "id": "honed-stone",
+    "topic": "Honed limestone and satin stone",
+    "source": "Material Studio · shader guidance",
+    "text": "A honed stone face has soft highlights between rough quarry stone and a mirror polish. Soften small relief and leave the grain visible through the color map."
+  },
+  {
+    "id": "sandstone",
+    "topic": "Porous sandstone",
+    "source": "Material Studio · shader guidance",
+    "text": "Favor broad reflections, minimal coating and fine relief. Preserve stratification in the source. Extreme height makes sand grains appear oversized."
+  },
+  {
+    "id": "slate",
+    "topic": "Split slate and layered rock",
+    "source": "Material Studio · shader guidance",
+    "text": "Preserve the steps in slate using the normal signal. Use modest height and a broad mineral reflection on dry slabs. Wetting can add a second smoother reflection."
+  },
+  {
+    "id": "exterior-brick",
+    "topic": "Weathered brick and mortar",
+    "source": "Material Studio · shader guidance",
+    "text": "Bare brick and mortar remain dielectric. Favor diffuse highlights and retain shallow mortar recesses. Avoid sharpening baked shadows along every brick."
+  },
+  {
+    "id": "plaster",
+    "topic": "Plaster and stucco walls",
+    "source": "Material Studio · shader guidance",
+    "text": "Preserve the mottled paint while adjusting normal strength for the desired grain. A powdery wall needs broad highlights and very little coat."
+  },
+  {
+    "id": "chalk",
+    "topic": "Dry chalk, dust and powder",
+    "source": "Material Studio · shader guidance",
+    "text": "Use high roughness and remove glossy top layers. Retain fine detail without heavy relief. A light dusting may soften an existing material without replacing its identity."
+  },
+  {
+    "id": "roof-tile",
+    "topic": "Terracotta roof tiles",
+    "source": "Material Studio · shader guidance",
+    "text": "Unglazed clay is a dielectric with a porous surface. Use subtle bump for pores and keep tile boundaries readable without making the entire tile corrugated."
+  },
+  {
+    "id": "glazed-ceramic",
+    "topic": "Glazed ceramic tiles",
+    "source": "Material Studio · shader guidance",
+    "text": "Use a smooth glaze over a nonmetallic body. Keep broad shape normals, lower noisy bump and preserve rougher grout if the source maps distinguish it."
+  },
+  {
+    "id": "porcelain",
+    "topic": "Smooth porcelain",
+    "source": "Material Studio · shader guidance",
+    "text": "For smooth glazed porcelain, lower roughness for a sharp highlight, keep metalness zero and use low bump. Unglazed porcelain can be much rougher. Preserve decoration as color without raised ridges."
+  },
+  {
+    "id": "mosaic",
+    "topic": "Mosaic tiles and decorative inlay",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep the distinction between pieces and joint lines. Reduce excessive relief on polished inlay and preserve seams in the normal map. Retain any real mixed material mask."
+  },
+  {
+    "id": "gravel",
+    "topic": "Gravel and loose pebbles",
+    "source": "Material Studio · shader guidance",
+    "text": "Use broad variations and moderate normal detail for dry gravel. Extreme bump cannot create separate stones or silhouettes and can intensify baked shadows."
+  },
+  {
+    "id": "mud",
+    "topic": "Wet mud and clay",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep the substrate nonmetallic with irregular relief. A smooth film over a rough base suggests wet mud. Reduce the coat for drying areas if the source permits."
+  },
+  {
+    "id": "sand",
+    "topic": "Loose sand and dunes",
+    "source": "Material Studio · shader guidance",
+    "text": "Use high roughness and fine shallow normals for dry sand. Wet sand can be darker with softer glints. Preserve broad ripples without adding exaggerated height."
+  },
+  {
+    "id": "snow",
+    "topic": "Packed snow",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep metalness zero. A powdery surface has a broad response with fine variation. Preserve bright detail by checking for clipped highlights before raising gain."
+  },
+  {
+    "id": "ice",
+    "topic": "Frozen water and ice",
+    "source": "Material Studio · shader guidance",
+    "text": "Use a smoother nonmetallic surface for clear ice and higher roughness for frost. Transmission and internal scattering are outside these seven controls."
+  },
+  {
+    "id": "frost",
+    "topic": "Frost on a hard surface",
+    "source": "Material Studio · shader guidance",
+    "text": "A crystalline film broadens highlights and can obscure a shiny base. Use restrained fine normals. The controls cannot place new frost patterns."
+  },
+  {
+    "id": "salt",
+    "topic": "Chalky salt or mineral crust",
+    "source": "Material Studio · shader guidance",
+    "text": "Dry deposits interrupt a glossy substrate with a broad dielectric response. Keep crystalline relief small and preserve the source distribution of patches."
+  },
+  {
+    "id": "charcoal",
+    "topic": "Soot and charcoal",
+    "source": "Material Studio · shader guidance",
+    "text": "Soot is a dull covering layer. Use high roughness and preserve shadow detail when darkening. Treat a fully covered surface separately from a light dusting."
+  },
+  {
+    "id": "raw-timber",
+    "topic": "Unfinished lumber",
+    "source": "Material Studio · shader guidance",
+    "text": "Leave raw wood dielectric with a broad highlight and little coat. Follow pore direction from the original normals. Preserve saw marks without making individual grain lines stick out."
+  },
+  {
+    "id": "satin-varnish",
+    "topic": "Thin satin varnish on timber",
+    "source": "Material Studio · shader guidance",
+    "text": "Use a softened top reflection over visible wood grain. A thin finish needs less coat than deep lacquer. Preserve the wood color unless staining was requested."
+  },
+  {
+    "id": "piano-lacquer",
+    "topic": "Deep glossy lacquer on wood",
+    "source": "Material Studio · shader guidance",
+    "text": "A smooth top layer creates narrow reflections over a wood base. Keep the substrate nonmetallic and restrain bump so the lacquer looks level over the grain."
+  },
+  {
+    "id": "carved-wood",
+    "topic": "Carved wooden paneling",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep carved relief in normals while reducing noise on flat panels. Apply a modest protective film when requested and avoid replacing the original grain with a smooth blur."
+  },
+  {
+    "id": "waxed-wood",
+    "topic": "Waxed or oiled wood",
+    "source": "Material Studio · shader guidance",
+    "text": "Use a soft sheen with moderate base roughness and a subtle top layer. Retain open pores. A wax finish usually has a softer highlight than a deep lacquer."
+  },
+  {
+    "id": "bleached-wood",
+    "topic": "Sun faded driftwood",
+    "source": "Material Studio · shader guidance",
+    "text": "Use a rough dry surface and preserve weathered grain. Small increases in gain can suggest fading when requested. Gain alone cannot remove a color cast."
+  },
+  {
+    "id": "bark",
+    "topic": "Tree bark",
+    "source": "Material Studio · shader guidance",
+    "text": "Favor a rough dielectric response and keep grooves readable. Increase relief carefully to avoid turning highlights already painted on ridges into a second set of shadows."
+  },
+  {
+    "id": "cork",
+    "topic": "Natural cork",
+    "source": "Material Studio · shader guidance",
+    "text": "Cork has small pores and diffuse reflections. Use mild normal relief and low height at ordinary scale. Leave protective gloss off unless the surface is sealed."
+  },
+  {
+    "id": "wet-wood",
+    "topic": "Rain darkened wood",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep grain structure and nonmetallic shading. A wet surface can show a thin smoother film and a slight darkening if allowed. Preserve wood color on a keep-color request."
+  },
+  {
+    "id": "leather-wax",
+    "topic": "Supple waxed leather",
+    "source": "Material Studio · shader guidance",
+    "text": "Use broad leather reflections with a restrained smoother coat. Preserve pores and creases. Excessive height makes a supple surface appear cracked and rigid."
+  },
+  {
+    "id": "patent-leather",
+    "topic": "Glossy patent leather",
+    "source": "Material Studio · shader guidance",
+    "text": "Create a strong smooth top reflection over a dielectric base. Reduce fine pore bump while retaining large creases. Avoid turning the glossy finish metallic."
+  },
+  {
+    "id": "suede",
+    "topic": "Suede and nubuck",
+    "source": "Material Studio · shader guidance",
+    "text": "Use high roughness and little or no clear coat. Preserve fine nap in color and normals. The seven controls approximate the appearance of fibers without a dedicated sheen model."
+  },
+  {
+    "id": "worn-leather",
+    "topic": "Cracked and worn leather",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep creases visible, reduce smooth top coating where wear dominates and use moderate normal strength. Preserve the existing color differences between worn and intact regions."
+  },
+  {
+    "id": "velvet",
+    "topic": "Soft velvet curtains",
+    "source": "Material Studio · shader guidance",
+    "text": "Use broad reflections, very little coat and zero metalness. Keep folds legible with gentle surface relief. The controls cannot reproduce true fiber sheen at grazing angles."
+  },
+  {
+    "id": "denim",
+    "topic": "Heavy woven denim",
+    "source": "Material Studio · shader guidance",
+    "text": "Preserve the diagonal weave in the normals and seams in the base color. A dry denim finish has high roughness with minimal clear film."
+  },
+  {
+    "id": "satin-cloth",
+    "topic": "Silk and satin cloth",
+    "source": "Material Studio · shader guidance",
+    "text": "Use a soft directional-looking sheen through moderate roughness and smooth normals. Keep metalness zero. These isotropic sliders cannot model thread direction directly."
+  },
+  {
+    "id": "wool",
+    "topic": "Wool and felt",
+    "source": "Material Studio · shader guidance",
+    "text": "Favor diffuse highlights and soft low relief. Preserve larger folds while reducing spiky noise in the fiber pattern. Dry wool needs no hard coat."
+  },
+  {
+    "id": "canvas",
+    "topic": "Canvas and burlap",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep the woven pattern readable with modest normal emphasis. Uncoated canvas is a rough dielectric. Waxed canvas can carry a restrained film without becoming smooth plastic."
+  },
+  {
+    "id": "cape",
+    "topic": "Coated cloak and rain cape",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep fabric folds intact. A water-resistant textile can have a smoother coating while its underlying weave stays visible. Reserve strong clear highlights for a visibly wet cape."
+  },
+  {
+    "id": "carbon-fiber",
+    "topic": "Carbon fiber composite",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep the alternating weave from the input texture and use a smooth resin top layer. Avoid using full metalness to imitate bright strands."
+  },
+  {
+    "id": "rubber",
+    "topic": "Dry rubber and tire tread",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep ordinary rubber nonmetallic. Use broad reflections with low coat on a worn tire. Retain tread with restrained height and normal relief."
+  },
+  {
+    "id": "vinyl",
+    "topic": "Flexible vinyl",
+    "source": "Material Studio · shader guidance",
+    "text": "A smooth vinyl cover reflects light without metalness. Keep gentle wrinkles and use a moderate gloss. Excessive bump can make flexible vinyl resemble stone."
+  },
+  {
+    "id": "hard-plastic",
+    "topic": "Molded ABS plastic",
+    "source": "Material Studio · shader guidance",
+    "text": "Use a nonmetallic response and choose roughness for the mold finish. Keep shallow ribs and panel seams readable without adding a separate coat to every plastic."
+  },
+  {
+    "id": "soft-touch",
+    "topic": "Soft touch polymer",
+    "source": "Material Studio · shader guidance",
+    "text": "Raise roughness and remove a glossy clear layer. Keep fine relief restrained to suggest a compliant, smooth surface. Preserve nonmetallic shading."
+  },
+  {
+    "id": "acrylic",
+    "topic": "Polished opaque acrylic",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep metalness zero and use a smooth surface with shallow relief. Lower roughness for a sharper reflection. True transparency needs a transmission control."
+  },
+  {
+    "id": "glass",
+    "topic": "Glass appearance and transmission limits",
+    "source": "Material Studio · shader guidance",
+    "text": "Use low roughness, zero metalness and very little height to approximate a glossy glass face. Actual see-through refraction requires a different shader setup."
+  },
+  {
+    "id": "paper",
+    "topic": "Paper and cardboard",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep uncoated stock matte with very shallow fiber detail. Printed ink boundaries belong mainly in color. A glossy cover may use a film over the paper."
+  },
+  {
+    "id": "painted-wall",
+    "topic": "Interior wall paint",
+    "source": "Material Studio · shader guidance",
+    "text": "Treat ordinary wall paint as dielectric. Choose broad highlights for flat paint and a softer sheen for eggshell. Preserve roller texture without exaggerated height."
+  },
+  {
+    "id": "enamel",
+    "topic": "Gloss enamel",
+    "source": "Material Studio · shader guidance",
+    "text": "Use low roughness or a smooth clear layer on top of opaque enamel. Metal hidden below intact enamel contributes little to the visible metal response."
+  },
+  {
+    "id": "lacquer-checking",
+    "topic": "Fine cracks in old lacquer",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep thin cracks in existing normals while softening the surrounding finish. Avoid strong displacement. An evenly applied coat cannot isolate chipped sections."
+  },
+  {
+    "id": "baked-light",
+    "topic": "Legacy baked shadows and highlights",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep gain conservative when lighting is painted into the texture. Verify new reflections against the source so bright paint is not mistaken for exposed metal. A global gain cannot remove baked lighting."
+  },
+  {
+    "id": "color-preservation",
+    "topic": "Preserve hue, value and albedo",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep the original color gain for a request to preserve color. Adjust reflection shape rather than brightness to reduce shine. Changing illumination can still change perceived brightness."
+  },
+  {
+    "id": "clipped-white",
+    "topic": "Washed out highlights",
+    "source": "Material Studio · shader guidance",
+    "text": "If bright patches lose detail, inspect the base color separately from the reflection. Reduce excessive gain for clipped albedo or soften a narrow glossy reflection when highlights alone are bright."
+  },
+  {
+    "id": "shadow-detail",
+    "topic": "Avoid crushed blacks",
+    "source": "Material Studio · shader guidance",
+    "text": "Preserve dark folds and openings by limiting decreases in gain. If a lit surface looks black only at certain angles, inspect metallic response and roughness before brightening the whole image."
+  },
+  {
+    "id": "fine-normal",
+    "topic": "Fine normal texture and microdetail",
+    "source": "Material Studio · shader guidance",
+    "text": "Normal strength scales existing fine variations. Keep height modest when the aim is a richer weave or grain without deep grooves. Check the render for crawling highlights."
+  },
+  {
+    "id": "flatten-relief",
+    "topic": "Soften harsh relief",
+    "source": "Material Studio · shader guidance",
+    "text": "Reduce normal strength for aggressive fine texture. Lower height if a separate bump signal still looks too deep. Retain broad form and color variation."
+  },
+  {
+    "id": "bump-depth",
+    "topic": "Height and bump depth",
+    "source": "Material Studio · shader guidance",
+    "text": "Height controls the strength of bump shading. Reduce it to soften deep simulated grooves without erasing the tangent normal texture. Bump does not change the silhouette."
+  },
+  {
+    "id": "flat-map",
+    "topic": "Missing surface detail",
+    "source": "Material Studio · shader guidance",
+    "text": "A perfectly flat normal map contains no grooves to amplify. Do not promise new cracks, fibers or engraving through higher strength. Explain when better source maps are needed."
+  },
+  {
+    "id": "normal-noise",
+    "topic": "Noisy or sparkling highlights",
+    "source": "Material Studio · shader guidance",
+    "text": "Reduce overstrong fine normals and bump before increasing roughness across the whole material. High frequency surface noise can break a continuous highlight into specks."
+  },
+  {
+    "id": "mortar-depth",
+    "topic": "Tile seams and recessed grout",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep existing seam relief legible without making the flat faces lumpy. Avoid boosting both normal strength and height at once when the source already has deep lines."
+  },
+  {
+    "id": "coat-haze",
+    "topic": "Hazy versus crisp clear film",
+    "source": "Material Studio · shader guidance",
+    "text": "With an existing clear layer, broaden its own reflection by increasing coat roughness. Narrow it by reducing coat roughness. Preserve the base reflection if the request concerns the film alone."
+  },
+  {
+    "id": "remove-coat",
+    "topic": "Remove varnish or clear film",
+    "source": "Material Studio · shader guidance",
+    "text": "Set coat weight to zero when the user asks to remove the clear film. Coat roughness then has no visible effect. Preserve the base material and other settings unless requested."
+  },
+  {
+    "id": "satin",
+    "topic": "Soft satin sheen between matte and glossy",
+    "source": "Material Studio · shader guidance",
+    "text": "A satin finish has a softened, visible reflection. Avoid the extremes of a mirror or chalk. Preserve substrate character and use a moderate roughness before considering a second layer."
+  },
+  {
+    "id": "soft-glare",
+    "topic": "Reduce glare without darkening",
+    "source": "Material Studio · shader guidance",
+    "text": "Broaden the offending reflection by increasing base roughness or coat roughness as appropriate. Keep gain stable and avoid reducing the metalness of clean exposed metal."
+  },
+  {
+    "id": "grime",
+    "topic": "Partial grime and worn deposits",
+    "source": "Material Studio · shader guidance",
+    "text": "Treat dirty areas as a covering where visible. Preserve exposed regions through the existing mask. Worn edges can have sharper highlights than dusty recesses."
+  },
+  {
+    "id": "directional-limit",
+    "topic": "Anisotropy and directional reflections",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep existing directional pattern information in normals and roughness. Adjust highlight width conservatively. Anisotropic stretch requires a shader input outside this tool."
+  },
+  {
+    "id": "mask-preserve",
+    "topic": "Existing spatial metal mask",
+    "source": "Material Studio · shader guidance",
+    "text": "A mask may already distinguish conductors and insulators. Compare the proposed average with the starting mean. Large global shifts can erase the dark or bright regions through clipping."
+  },
+  {
+    "id": "mixed-material",
+    "topic": "Multiple materials on a single atlas",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep existing mask contrasts when one image includes metal, cloth and trim. Avoid a global change that would turn every part into the same material. Suggest isolating regions if needed."
+  },
+  {
+    "id": "local-only",
+    "topic": "Local edit or painted location",
+    "source": "Material Studio · shader guidance",
+    "text": "The sliders act across the material. Only an existing custom metal mask can localize a metalness edit. Do not promise to paint new logos or isolate an unmasked area."
+  },
+  {
+    "id": "dry-after-rain",
+    "topic": "Remove moisture and return to dry",
+    "source": "Material Studio · shader guidance",
+    "text": "Remove the water-like top reflection and restore the substrate's own roughness. Preserve any explicitly requested permanent finish. Dry polished stone can still be smooth."
+  },
+  {
+    "id": "water-beads",
+    "topic": "Water droplets and condensation",
+    "source": "Material Studio · shader guidance",
+    "text": "A wet film can suggest condensation through smooth surface reflections. Individual beads need spatial detail already present in the source or a new mask. Do not invent droplets with metalness."
+  },
+  {
+    "id": "wear-edges",
+    "topic": "Worn edges on painted surfaces",
+    "source": "Material Studio · shader guidance",
+    "text": "Use the existing edge pattern when paint loss exposes the substrate. Keep intact paint nonmetallic and reserve metal response for exposed conductive material. A slider cannot locate new wear."
+  },
+  {
+    "id": "grazing",
+    "topic": "Strong edge reflections",
+    "source": "Material Studio · shader guidance",
+    "text": "Inspect whether the bright rim comes from the grazing view or an excessive coating. Keep plausible nonmetallic reflections at steep angles without increasing metalness."
+  },
+  {
+    "id": "scale",
+    "topic": "Texture scale and perceived size",
+    "source": "Material Studio · shader guidance",
+    "text": "Minimize bump on small fine patterns that look oversized in the preview. Large cracks can keep more relief. Sliders do not change UV scale or repeat frequency."
+  },
+  {
+    "id": "tile-repeat",
+    "topic": "Tiling and repeated seams",
+    "source": "Material Studio · shader guidance",
+    "text": "Changing roughness can reduce glare along a repeating boundary, but cannot repair missing texture edges. Preserve UV alignment and avoid intensifying existing borders through height."
+  },
+  {
+    "id": "faded-paint",
+    "topic": "Chalked weathered paint",
+    "source": "Material Studio · shader guidance",
+    "text": "Use broad reflections and low clear coat on faded paint. Keep any exposed substrate distinct. Lower saturation cannot be achieved exactly with a brightness multiplier."
+  },
+  {
+    "id": "ceramic-crackle",
+    "topic": "Crackle glaze",
+    "source": "Material Studio · shader guidance",
+    "text": "Keep the existing fine fissure pattern subtle under a smooth glaze. Preserve the ceramic base as dielectric. Too much height will turn hairline cracks into deep grooves."
+  },
+  {
+    "id": "wet-fabric",
+    "topic": "Soaked cloth",
+    "source": "Material Studio · shader guidance",
+    "text": "Retain woven relief and folds. A soaked textile may darken and show a mild sheen. Avoid applying a hard plastic clear layer unless the target is explicitly coated."
+  },
+  {
+    "id": "oxidized-aluminum",
+    "topic": "Aluminum with white oxide patches",
+    "source": "Material Studio · shader guidance",
+    "text": "Distinguish white powdery deposits from visible aluminum. Preserve the metal response of clean patches and soften the oxidized areas through the source mask."
+  },
+  {
+    "id": "polished-concrete",
+    "topic": "Mechanically polished concrete",
+    "source": "Material Studio · shader guidance",
+    "text": "Reduce roughness without introducing metallic response. Retain small aggregate variations and avoid inventing a separate varnish if only mechanical polishing was requested."
+  },
+  {
+    "id": "rough-metal",
+    "topic": "Dull bare conductor",
+    "source": "Material Studio · shader guidance",
+    "text": "Broaden reflections with roughness when an unpainted metal should look dull. Keep the metal classification unless the request also adds an opaque covering."
+  },
+  {
+    "id": "laminate",
+    "topic": "Plastic laminate over printed wood",
+    "source": "Material Studio · shader guidance",
+    "text": "A printed grain under a smooth laminate stays visible as color. Keep relief subtle and the surface nonmetallic. Use a smoother film only where requested."
+  },
+  {
+    "id": "painted-wood",
+    "topic": "Paint on wood",
+    "source": "Material Studio · shader guidance",
+    "text": "Opaque paint hides much of the wood color while underlying pores may still affect relief. Keep visible paint dielectric and use roughness to distinguish chalk paint from gloss paint."
+  },
+  {
+    "id": "edge-stitch",
+    "topic": "Raised seams and stitching",
+    "source": "Material Studio · shader guidance",
+    "text": "Preserve thread boundaries and use moderate normal emphasis when stitching should stand out. Strong global height can exaggerate every fiber as well as the seams."
+  },
+  {
+    "id": "scratch-depth",
+    "topic": "Shallow scratches versus deep gouges",
+    "source": "Material Studio · shader guidance",
+    "text": "Use normal detail for hairline scuffs and limited height for stronger existing cuts. A rougher finish can soften specular contrast without removing the underlying mark."
+  },
+  {
+    "id": "micro-contrast",
+    "topic": "Preserve pattern contrast while softening shine",
+    "source": "Material Studio · shader guidance",
+    "text": "Broaden overly sharp reflections before changing color gain. Keep existing pattern contrast and compare the preview against the diffuse source under the same light."
+  },
+  {
+    "id": "unavailable-color",
+    "topic": "Color replacement limits",
+    "source": "Material Studio · shader guidance",
+    "text": "Brightness multiplies the existing color. A new hue, a painted design or a metallic tint independent of the base texture requires a separate color edit. Preserve unaffected controls."
   }
 ]

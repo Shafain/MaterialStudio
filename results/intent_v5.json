@@ -1,0 +1,1702 @@
+{
+  "workflow_version": 5,
+  "models": {
+    "qwen3.5:4b": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+    "nomic-embed-text:latest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+  },
+  "cases_hash": "ae08ec689f2b588dee87d0a5f1d86aa5a537137954a844c601c22214121f1f74",
+  "rules_hash": "c4cc1213d04a15287a81bb262243191d792c22f12829650a84d19a5a80ff336f",
+  "notes": 124,
+  "scope": "Development checks. Text retrieval and B2 first proposals. No rendering or user ratings.",
+  "summary": {
+    "I": {
+      "requests": 12,
+      "passed": 12,
+      "first": 12,
+      "relevant": 12,
+      "category_checks": 8,
+      "category_matches": 8
+    },
+    "M": {
+      "requests": 10,
+      "passed": 10,
+      "checks": 25,
+      "raw_passed": 10,
+      "raw_matches": 25,
+      "matches": 25
+    },
+    "C": {
+      "requests": 10,
+      "passed": 9,
+      "checks": 34,
+      "raw_passed": 7,
+      "raw_matches": 31,
+      "matches": 33
+    }
+  },
+  "cases": [
+    {
+      "id": "I01",
+      "prompt": "The visor reads as a mirror now. Lose that glare without dimming its color.",
+      "passed": true,
+      "notes": [
+        "soft-glare"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "polish"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Reduce glare without darkening color"
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "tokens": {
+        "input_tokens": 2533,
+        "output_tokens": 62,
+        "total_tokens": 2595,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 24
+      }
+    },
+    {
+      "id": "I02",
+      "prompt": "Don't make the armchair glossy. I want the dry fuzzy feel of nubuck.",
+      "passed": true,
+      "notes": [
+        "suede"
+      ],
+      "interpretation": {
+        "category": "Leather",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Make the armchair dry and fuzzy like nubuck, removing gloss."
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "category_ok": true,
+      "tokens": {
+        "input_tokens": 2583,
+        "output_tokens": 68,
+        "total_tokens": 2651,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 24
+      }
+    },
+    {
+      "id": "I03",
+      "prompt": "This jacket looks rain-soaked. Take off the water sheen and leave the denim dry.",
+      "passed": true,
+      "notes": [
+        "denim"
+      ],
+      "interpretation": {
+        "category": "Fabric",
+        "intents": [
+          "dry"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Remove water sheen from denim while retaining texture and dry appearance"
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "category_ok": true,
+      "tokens": {
+        "input_tokens": 2634,
+        "output_tokens": 70,
+        "total_tokens": 2704,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 24
+      }
+    },
+    {
+      "id": "I04",
+      "prompt": "The pitted limestone is too bumpy. Tone the relief down, don't change how bright it is.",
+      "passed": true,
+      "notes": [
+        "flatten-relief"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "less-detail"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Tone down relief on limestone while preserving brightness"
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "category_ok": true,
+      "tokens": {
+        "input_tokens": 2519,
+        "output_tokens": 57,
+        "total_tokens": 2576,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 28
+      }
+    },
+    {
+      "id": "I05",
+      "prompt": "Swap that shiny aluminum look for an unsealed cork noticeboard.",
+      "passed": true,
+      "notes": [
+        "cork"
+      ],
+      "interpretation": {
+        "category": "Other",
+        "intents": [],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Replace shiny aluminum with unsealed cork noticeboard"
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "category_ok": true,
+      "tokens": {
+        "input_tokens": 2531,
+        "output_tokens": 60,
+        "total_tokens": 2591,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 20
+      }
+    },
+    {
+      "id": "I06",
+      "prompt": "The input looks like a cast iron grate. Change it into pale dry concrete.",
+      "passed": true,
+      "notes": [
+        "concrete"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "dry"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Change cast iron to pale dry concrete"
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "category_ok": true,
+      "tokens": {
+        "input_tokens": 2561,
+        "output_tokens": 62,
+        "total_tokens": 2623,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 23
+      }
+    },
+    {
+      "id": "I07",
+      "prompt": "Forget the marble finish. The final surface should look like a folded velvet theater curtain.",
+      "passed": true,
+      "notes": [
+        "velvet"
+      ],
+      "interpretation": {
+        "category": "Fabric",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Replace the current material with a folded velvet theater curtain appearance."
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "category_ok": true,
+      "tokens": {
+        "input_tokens": 2572,
+        "output_tokens": 65,
+        "total_tokens": 2637,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 23
+      }
+    },
+    {
+      "id": "I08",
+      "prompt": "I want the gleam of a polished grand piano lid, with the wood lines visible underneath.",
+      "passed": true,
+      "notes": [
+        "piano-lacquer"
+      ],
+      "interpretation": {
+        "category": "Wood",
+        "intents": [
+          "polish"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Create a deep glossy lacquer on wood with visible wood grain lines."
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "category_ok": true,
+      "tokens": {
+        "input_tokens": 2568,
+        "output_tokens": 78,
+        "total_tokens": 2646,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 24
+      }
+    },
+    {
+      "id": "I09",
+      "prompt": "Think well-used suede boots rather than glossy patent shoes.",
+      "passed": true,
+      "notes": [
+        "suede"
+      ],
+      "interpretation": {
+        "category": "Leather",
+        "intents": [
+          "matte",
+          "wet"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Think well-used suede boots rather than glossy patent shoes."
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "category_ok": true,
+      "tokens": {
+        "input_tokens": 2581,
+        "output_tokens": 64,
+        "total_tokens": 2645,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 19
+      }
+    },
+    {
+      "id": "I10",
+      "prompt": "The floor must catch hazy reflections, halfway between chalk and a mirror.",
+      "passed": true,
+      "notes": [
+        "coat-haze"
+      ],
+      "interpretation": {
+        "category": "Other",
+        "intents": [
+          "coat"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "The floor must catch hazy reflections, halfway between chalk and a mirror."
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "tokens": {
+        "input_tokens": 2536,
+        "output_tokens": 61,
+        "total_tokens": 2597,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 20
+      }
+    },
+    {
+      "id": "I11",
+      "prompt": "Leave my base material alone and get rid of the transparent top layer.",
+      "passed": true,
+      "notes": [
+        "remove-coat"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "coat",
+          "exposed metal"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Remove transparent top layer to reveal base metal",
+        "metal_request": {
+          "name": "metal",
+          "finish": "exposed metal"
+        }
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "tokens": {
+        "input_tokens": 2567,
+        "output_tokens": 63,
+        "total_tokens": 2630,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 20
+      }
+    },
+    {
+      "id": "I12",
+      "prompt": "Bring the raised stitching on the bag into focus, but don't crank up the shine.",
+      "passed": true,
+      "notes": [
+        "edge-stitch"
+      ],
+      "interpretation": {
+        "category": "Fabric",
+        "intents": [
+          "detail"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.0,
+        "goal": "Bring raised stitching into focus while reducing overall shine."
+      },
+      "relevant": true,
+      "first": true,
+      "conflicts": [],
+      "tokens": {
+        "input_tokens": 2538,
+        "output_tokens": 56,
+        "total_tokens": 2594,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 2,
+        "embedding_input_tokens": 26
+      }
+    },
+    {
+      "id": "M01",
+      "prompt": "Turn this nickel into a bead-blasted finish. Leave the whole face unpainted, with dull, broad highlights.",
+      "passed": true,
+      "notes": [
+        "bead-blasted"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "Turn this nickel into a bead-blasted finish. Leave the whole face unpainted, with dull, broad highlights."
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.85,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.85,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3716,
+        "output_tokens": 237,
+        "total_tokens": 3953,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 32
+      }
+    },
+    {
+      "id": "M02",
+      "prompt": "Cover the metal completely in opaque glossy enamel. I don't want any bare nickel showing.",
+      "passed": true,
+      "notes": [
+        "enamel"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "coat"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "Cover the metal completely in opaque glossy enamel. I don't want any bare nickel showing."
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.15,
+        "metalness": 0.02,
+        "normal_strength": 0.0,
+        "color_gain": 1.15,
+        "height": 0.0,
+        "coat_weight": 0.95,
+        "coat_roughness": 0.18
+      },
+      "applied": {
+        "roughness": 0.15,
+        "metalness": 0.02,
+        "normal_strength": 0.0,
+        "color_gain": 1.15,
+        "height": 0.0,
+        "coat_weight": 0.95,
+        "coat_roughness": 0.18
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3686,
+        "output_tokens": 203,
+        "total_tokens": 3889,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 25
+      }
+    },
+    {
+      "id": "M03",
+      "prompt": "Give the sheet chipped paint. The paint covers 70 percent of it and the rest is exposed nickel.",
+      "passed": true,
+      "notes": [
+        "mixed-share"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "detail",
+          "mixed metal"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "Give the sheet chipped paint. The paint covers 70 percent of it and the rest is exposed nickel.",
+        "metal_request": {
+          "name": "nickel",
+          "finish": "mixed metal",
+          "area_target": {
+            "quote": "70 percent",
+            "exposed_share": 0.3
+          }
+        }
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.8241964078417011,
+        "metalness": 0.3,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.8241964078417011,
+        "metalness": 0.3,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 5080,
+        "output_tokens": 281,
+        "total_tokens": 5361,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 4,
+        "embedding_input_tokens": 27
+      }
+    },
+    {
+      "id": "M04",
+      "prompt": "The steel is mostly hidden under rust. A quarter of the surface still shows bare steel. Approximate that share.",
+      "passed": true,
+      "notes": [
+        "metal-mask"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "detail",
+          "mixed metal"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "The steel is mostly hidden under rust. A quarter of the surface still shows bare steel. Approximate that share.",
+        "metal_request": {
+          "name": "steel",
+          "finish": "mixed metal",
+          "area_target": {
+            "quote": "A quarter of the surface still shows bare steel",
+            "exposed_share": 0.25
+          }
+        }
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.36,
+        "metalness": 0.25,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.36,
+        "metalness": 0.25,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 5098,
+        "output_tokens": 270,
+        "total_tokens": 5368,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 4,
+        "embedding_input_tokens": 28
+      }
+    },
+    {
+      "id": "M05",
+      "prompt": "Seal the bare nickel with a transparent glossy clear coat. The conductor should still be visible underneath.",
+      "passed": true,
+      "notes": [
+        "clear-over-metal"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "coat",
+          "mixed metal"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "Seal the bare nickel with a transparent glossy clear coat. The conductor should still be visible underneath.",
+        "metal_request": {
+          "name": "nickel",
+          "finish": "mixed metal"
+        }
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.85,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.85,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 4102,
+        "output_tokens": 240,
+        "total_tokens": 4342,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 25
+      }
+    },
+    {
+      "id": "M06",
+      "prompt": "Remove that glassy shine from this marble. Make it matte and dry, with no surface film.",
+      "passed": true,
+      "notes": [
+        "dry-after-rain"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "matte",
+          "dry"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 0.41,
+        "goal": "Remove glassy shine, make matte and dry, no surface film"
+      },
+      "initial": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw": {
+        "roughness": 0.85,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.6
+      },
+      "applied": {
+        "roughness": 0.85,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.6
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 4955,
+        "output_tokens": 340,
+        "total_tokens": 5295,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 4,
+        "embedding_input_tokens": 27
+      }
+    },
+    {
+      "id": "M07",
+      "prompt": "Make this resemble a clean sheet of bare, highly polished steel instead of leather.",
+      "passed": true,
+      "notes": [
+        "mirror-chrome"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "polish"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Make this resemble a clean sheet of bare, highly polished steel instead of leather."
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.0,
+        "metalness": 1.0,
+        "normal_strength": 0.0,
+        "color_gain": 1.0,
+        "height": 0.0,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.05
+      },
+      "applied": {
+        "roughness": 0.0,
+        "metalness": 1.0,
+        "normal_strength": 0.0,
+        "color_gain": 1.0,
+        "height": 0.0,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.05
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 4995,
+        "output_tokens": 349,
+        "total_tokens": 5344,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 4,
+        "embedding_input_tokens": 22
+      }
+    },
+    {
+      "id": "M08",
+      "prompt": "Turn the upholstery into very soft, dry suede with no glossy coating.",
+      "passed": true,
+      "notes": [
+        "suede"
+      ],
+      "interpretation": {
+        "category": "Leather",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Turn the upholstery into very soft, dry suede with no glossy coating."
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.85,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.05
+      },
+      "applied": {
+        "roughness": 0.85,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.05
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3662,
+        "output_tokens": 202,
+        "total_tokens": 3864,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 24
+      }
+    },
+    {
+      "id": "M09",
+      "prompt": "Make this slab look soaked by rain with a distinct reflective water film. Keep the original veins and brightness.",
+      "passed": true,
+      "notes": [
+        "wet-film"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "wet"
+        ],
+        "bounds": {
+          "color_gain": {
+            "min": 1.03,
+            "max": 1.03,
+            "reason": "Keep the starting value"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 0.41,
+        "goal": "Make this slab look soaked by rain with a distinct reflective water film. Keep the original veins and brightness."
+      },
+      "initial": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw": {
+        "roughness": 0.35,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "applied": {
+        "roughness": 0.35,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3828,
+        "output_tokens": 234,
+        "total_tokens": 4062,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 27
+      }
+    },
+    {
+      "id": "M10",
+      "prompt": "Give the shoe a patent leather finish with a strong clear layer and crisp reflections. Preserve the creases.",
+      "passed": true,
+      "notes": [
+        "patent-leather"
+      ],
+      "interpretation": {
+        "category": "Leather",
+        "intents": [
+          "coat"
+        ],
+        "bounds": {},
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Patent leather with strong clear layer and crisp reflections, preserving creases"
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.85,
+        "coat_roughness": 0.12
+      },
+      "applied": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.85,
+        "coat_roughness": 0.12
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3697,
+        "output_tokens": 237,
+        "total_tokens": 3934,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 28
+      }
+    },
+    {
+      "id": "C01",
+      "prompt": "Set roughness to 0.31, metalness to 62% and height to 0.11.",
+      "passed": true,
+      "notes": [
+        "polish"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [],
+        "bounds": {
+          "roughness": {
+            "min": 0.31,
+            "max": 0.31,
+            "reason": "Explicit target"
+          },
+          "metalness": {
+            "min": 0.62,
+            "max": 0.62,
+            "reason": "Explicit target"
+          },
+          "height": {
+            "min": 0.11,
+            "max": 0.11,
+            "reason": "Explicit target"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "Set roughness to 0.31, metalness to 62% and height to 0.11."
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.31,
+        "metalness": 0.62,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.11,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.31,
+        "metalness": 0.62,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.11,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3892,
+        "output_tokens": 224,
+        "total_tokens": 4116,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 26
+      }
+    },
+    {
+      "id": "C02",
+      "prompt": "Reduce roughness by 25%. Keep normal strength and preserve height.",
+      "passed": true,
+      "notes": [
+        "polish"
+      ],
+      "interpretation": {
+        "category": "Leather",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {
+          "roughness": {
+            "min": 0.285,
+            "max": 0.285,
+            "reason": "Relative change"
+          },
+          "normal_strength": {
+            "min": 1.1,
+            "max": 1.1,
+            "reason": "Keep the starting value"
+          },
+          "height": {
+            "min": 0.32,
+            "max": 0.32,
+            "reason": "Keep the starting value"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Reduce roughness by 25%. Keep normal strength and preserve height."
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.285,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "applied": {
+        "roughness": 0.285,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3787,
+        "output_tokens": 217,
+        "total_tokens": 4004,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 20
+      }
+    },
+    {
+      "id": "C03",
+      "prompt": "Reduce roughness to 25%. Preserve brightness and keep coat roughness.",
+      "passed": true,
+      "notes": [
+        "coat"
+      ],
+      "interpretation": {
+        "category": "Plastic",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {
+          "roughness": {
+            "min": 0.25,
+            "max": 0.25,
+            "reason": "Explicit target"
+          },
+          "color_gain": {
+            "min": 1.0,
+            "max": 1.0,
+            "reason": "Keep the starting value"
+          },
+          "coat_roughness": {
+            "min": 0.27,
+            "max": 0.27,
+            "reason": "Keep the starting value"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Reduce roughness to 25%, preserve brightness, keep coat roughness"
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.25,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "applied": {
+        "roughness": 0.25,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3833,
+        "output_tokens": 205,
+        "total_tokens": 4038,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 21
+      }
+    },
+    {
+      "id": "C04",
+      "prompt": "Set metalness to 0.15 and brightness to 0.88. Keep the original roughness.",
+      "passed": true,
+      "notes": [
+        "base-color"
+      ],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "brighten"
+        ],
+        "bounds": {
+          "roughness": {
+            "min": 0.36,
+            "max": 0.36,
+            "reason": "Keep the starting value"
+          },
+          "color_gain": {
+            "min": 0.88,
+            "max": 0.88,
+            "reason": "Explicit target"
+          }
+        },
+        "warnings": [
+          "Locked metalness overrides the request."
+        ],
+        "initial_normal": 0.69,
+        "goal": "Set metalness to 0.15 and brightness to 0.88. Keep the original roughness."
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.36,
+        "metalness": 0.15,
+        "normal_strength": 0.69,
+        "color_gain": 0.88,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 0.88,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [
+        "metalness"
+      ],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3854,
+        "output_tokens": 224,
+        "total_tokens": 4078,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 26
+      }
+    },
+    {
+      "id": "C05",
+      "prompt": "I don't want a metallic look. Make this marble a dry matte stone with no clear coat. Preserve the original brightness.",
+      "passed": true,
+      "notes": [
+        "matte",
+        "dry-after-rain"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "matte",
+          "dry"
+        ],
+        "bounds": {
+          "coat_weight": {
+            "min": 0,
+            "max": 0,
+            "reason": "No clear coat"
+          },
+          "color_gain": {
+            "min": 1.03,
+            "max": 1.03,
+            "reason": "Keep the starting value"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 0.41,
+        "goal": "Make this marble a dry matte stone with no clear coat. Preserve the original brightness."
+      },
+      "initial": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw": {
+        "roughness": 0.65,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.05
+      },
+      "applied": {
+        "roughness": 0.65,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.0,
+        "coat_roughness": 0.05
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3863,
+        "output_tokens": 220,
+        "total_tokens": 4083,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 33
+      }
+    },
+    {
+      "id": "C06",
+      "prompt": "Turn this metallic surface into smooth glazed porcelain, not polished steel. Keep the current normal strength.",
+      "passed": false,
+      "notes": [
+        "porcelain"
+      ],
+      "interpretation": {
+        "category": "Other",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {
+          "normal_strength": {
+            "min": 0.69,
+            "max": 0.69,
+            "reason": "Keep the starting value"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "Turn this metallic surface into smooth glazed porcelain, not polished steel. Keep the current normal strength."
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.8241964078417011,
+        "metalness": 0.0,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.8241964078417011,
+        "metalness": 0.0,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [
+        "roughness"
+      ],
+      "misses": [
+        "roughness"
+      ],
+      "tokens": {
+        "input_tokens": 3706,
+        "output_tokens": 231,
+        "total_tokens": 3937,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 25
+      }
+    },
+    {
+      "id": "C07",
+      "prompt": "Set clear coat to 0.40, coat roughness to 0.13 and roughness to 0.46.",
+      "passed": true,
+      "notes": [],
+      "interpretation": {
+        "category": "Leather",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {
+          "roughness": {
+            "min": 0.46,
+            "max": 0.46,
+            "reason": "Explicit target"
+          },
+          "coat_weight": {
+            "min": 0.4,
+            "max": 0.4,
+            "reason": "Explicit target"
+          },
+          "coat_roughness": {
+            "min": 0.13,
+            "max": 0.13,
+            "reason": "Explicit target"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Set clear coat to 0.40, coat roughness to 0.13 and roughness to 0.46."
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.46,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.13
+      },
+      "applied": {
+        "roughness": 0.46,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.13
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3912,
+        "output_tokens": 222,
+        "total_tokens": 4134,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 29
+      }
+    },
+    {
+      "id": "C08",
+      "prompt": "Raise roughness by 50% and reduce brightness by 10%. Keep the original metalness.",
+      "passed": true,
+      "notes": [
+        "soft-touch"
+      ],
+      "interpretation": {
+        "category": "Stone",
+        "intents": [
+          "matte"
+        ],
+        "bounds": {
+          "roughness": {
+            "min": 0.27,
+            "max": 0.27,
+            "reason": "Relative change"
+          },
+          "metalness": {
+            "min": 0.0,
+            "max": 0.0,
+            "reason": "Keep the starting value"
+          },
+          "color_gain": {
+            "min": 0.927,
+            "max": 0.927,
+            "reason": "Relative change"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 0.41,
+        "goal": "Raise roughness by 50% and reduce brightness by 10%. Keep the original metalness."
+      },
+      "initial": {
+        "roughness": 0.18,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 1.03,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw": {
+        "roughness": 0.275,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 0.927,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "applied": {
+        "roughness": 0.27,
+        "metalness": 0.0,
+        "normal_strength": 0.41,
+        "color_gain": 0.927,
+        "height": 0.06,
+        "coat_weight": 0.4,
+        "coat_roughness": 0.18
+      },
+      "raw_misses": [
+        "roughness"
+      ],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3815,
+        "output_tokens": 224,
+        "total_tokens": 4039,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 25
+      }
+    },
+    {
+      "id": "C09",
+      "prompt": "Set bump strength to 0.12 and normal strength to 1.05. Leave metalness alone and do not remove the clear coat.",
+      "passed": true,
+      "notes": [],
+      "interpretation": {
+        "category": "Metal",
+        "intents": [
+          "more-detail",
+          "mixed metal"
+        ],
+        "bounds": {
+          "normal_strength": {
+            "min": 1.05,
+            "max": 1.05,
+            "reason": "Explicit target"
+          },
+          "height": {
+            "min": 0.12,
+            "max": 0.12,
+            "reason": "Explicit target"
+          },
+          "coat_weight": {
+            "min": 0.06,
+            "max": 0.06,
+            "reason": "Keep the starting value"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 0.69,
+        "goal": "Set bump strength to 0.12 and normal strength to 1.05. Leave metalness alone and do not remove the clear coat.",
+        "metal_request": {
+          "name": "brushed nickel",
+          "finish": "mixed metal"
+        }
+      },
+      "initial": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 0.69,
+        "color_gain": 1.08,
+        "height": 0.07,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 1.05,
+        "color_gain": 1.08,
+        "height": 0.12,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "applied": {
+        "roughness": 0.36,
+        "metalness": 0.97,
+        "normal_strength": 1.05,
+        "color_gain": 1.08,
+        "height": 0.12,
+        "coat_weight": 0.06,
+        "coat_roughness": 0.21
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 4200,
+        "output_tokens": 251,
+        "total_tokens": 4451,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 33
+      }
+    },
+    {
+      "id": "C10",
+      "prompt": "Leave the grain and brightness alone. I want the clear coat less sharp, not stronger. Set coat roughness to 0.45.",
+      "passed": true,
+      "notes": [
+        "coat-haze"
+      ],
+      "interpretation": {
+        "category": "Plastic",
+        "intents": [
+          "less-detail"
+        ],
+        "bounds": {
+          "coat_roughness": {
+            "min": 0.45,
+            "max": 0.45,
+            "reason": "Explicit target"
+          }
+        },
+        "warnings": [],
+        "initial_normal": 1.1,
+        "goal": "Reduce clear coat sharpness and increase roughness to 0.45 while preserving grain and brightness."
+      },
+      "initial": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.27
+      },
+      "raw": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.45
+      },
+      "applied": {
+        "roughness": 0.38,
+        "metalness": 0.0,
+        "normal_strength": 1.1,
+        "color_gain": 1.0,
+        "height": 0.32,
+        "coat_weight": 0.22,
+        "coat_roughness": 0.45
+      },
+      "raw_misses": [],
+      "misses": [],
+      "tokens": {
+        "input_tokens": 3811,
+        "output_tokens": 216,
+        "total_tokens": 4027,
+        "chord_input_tokens": null,
+        "chord_token_source": "unavailable",
+        "qwen_calls": 3,
+        "embedding_input_tokens": 33
+      }
+    }
+  ]
+}

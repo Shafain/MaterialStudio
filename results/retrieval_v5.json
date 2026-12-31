@@ -1,0 +1,430 @@
+{
+  "scope": "Labeled development prompts, notes only, one expected note per query",
+  "embedding_model": "nomic-embed-text:latest",
+  "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+  "selector_model": "qwen3.5:4b",
+  "selector_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+  "rules_hash": "c4cc1213d04a15287a81bb262243191d792c22f12829650a84d19a5a80ff336f",
+  "note_count": 124,
+  "queries": 14,
+  "top1": 10,
+  "top3": 10,
+  "cases": [
+    {
+      "prompt": "Make it look like a wall made from steel.",
+      "expected": "unpainted-metal",
+      "returned": [
+        "unpainted-metal"
+      ],
+      "rank": 1,
+      "goal": "Make it look like a wall made from steel.",
+      "category": "Metal",
+      "intents": [
+        "exposed metal"
+      ],
+      "candidates": [
+        "unpainted-metal",
+        "opaque-paint",
+        "painted-wall",
+        "plaster",
+        "oily-steel",
+        "metal-mask",
+        "wood-grain",
+        "galvanized",
+        "wet-film",
+        "exterior-brick",
+        "scratched-steel",
+        "satin-cloth"
+      ],
+      "metal": {
+        "name": "steel",
+        "finish": "exposed metal"
+      },
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "Keep the patches of chipped paint on this steel panel.",
+      "expected": "metal-mask",
+      "returned": [
+        "metal-mask"
+      ],
+      "rank": 1,
+      "goal": "Keep the patches of chipped paint on this steel panel.",
+      "category": "Metal",
+      "intents": [
+        "detail",
+        "mixed metal"
+      ],
+      "candidates": [
+        "mask-preserve",
+        "metal-mask",
+        "wear-edges",
+        "lacquer-checking",
+        "opaque-paint",
+        "carved-wood",
+        "oily-steel",
+        "galvanized",
+        "scratched-steel",
+        "oxidized-aluminum",
+        "detail",
+        "faded-paint",
+        "wet-wood"
+      ],
+      "metal": {
+        "name": "steel",
+        "finish": "mixed metal"
+      },
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "Make the brushed nickel more polished.",
+      "expected": "polish",
+      "returned": [
+        "polish"
+      ],
+      "rank": 1,
+      "goal": "Make the brushed nickel more polished.",
+      "category": "Metal",
+      "intents": [
+        "polish"
+      ],
+      "candidates": [
+        "brushed-alloy",
+        "polish",
+        "acrylic",
+        "polished-concrete",
+        "mirror-chrome",
+        "matte",
+        "polished-marble",
+        "soft-touch",
+        "soft-glare",
+        "galvanized",
+        "anodized",
+        "snow"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "Give this pavement a rain-soaked look.",
+      "expected": "wet-film",
+      "returned": [
+        "damp-pavement"
+      ],
+      "rank": null,
+      "goal": "Give this pavement a rain-soaked look.",
+      "category": "Asphalt",
+      "intents": [
+        "wet"
+      ],
+      "candidates": [
+        "damp-pavement",
+        "wet-fabric",
+        "wet-film",
+        "wet-cobble",
+        "mud",
+        "road-asphalt",
+        "wet-wood",
+        "puddles",
+        "cape",
+        "water-beads",
+        "concrete",
+        "dry-after-rain"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "The leather is too shiny. Make it matte.",
+      "expected": "matte",
+      "returned": [
+        "matte"
+      ],
+      "rank": 1,
+      "goal": "Make the leather matte",
+      "category": "Leather",
+      "intents": [
+        "matte"
+      ],
+      "candidates": [
+        "matte",
+        "patent-leather",
+        "leather-wax",
+        "worn-leather",
+        "leather-grain",
+        "satin",
+        "oily-steel",
+        "soft-touch",
+        "polish",
+        "wet-film",
+        "suede",
+        "satin-cloth"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "I want the seams on this cushion to stand out.",
+      "expected": "detail",
+      "returned": [
+        "edge-stitch"
+      ],
+      "rank": null,
+      "goal": "Make cushion seams stand out",
+      "category": "Fabric",
+      "intents": [
+        "detail"
+      ],
+      "candidates": [
+        "edge-stitch",
+        "mortar-depth",
+        "detail",
+        "leather-wax",
+        "wet-fabric",
+        "suede",
+        "gold-leaf",
+        "soft-touch",
+        "mosaic",
+        "satin",
+        "wool",
+        "satin-cloth"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "Brighten the base color a little.",
+      "expected": "base-color",
+      "returned": [
+        "base-color"
+      ],
+      "rank": 1,
+      "goal": "Brighten the base color slightly.",
+      "category": "Other",
+      "intents": [
+        "brighten"
+      ],
+      "candidates": [
+        "base-color",
+        "clipped-white",
+        "soft-glare",
+        "detail",
+        "shadow-detail",
+        "color-preservation",
+        "micro-contrast",
+        "flatten-relief",
+        "unavailable-color",
+        "ceramic-crackle",
+        "matte",
+        "faded-paint"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "What controls the strength of the clear coat?",
+      "expected": "coat",
+      "returned": [],
+      "rank": null,
+      "goal": "Increase clear coat strength and reduce transparency to reveal underlying metal texture",
+      "category": "Metal",
+      "intents": [
+        "coat",
+        "mixed metal"
+      ],
+      "candidates": [
+        "coat",
+        "clear-over-metal",
+        "remove-coat",
+        "coat-haze",
+        "matte",
+        "suede",
+        "acrylic",
+        "wet-film",
+        "wet-fabric",
+        "cape",
+        "woven-fabric",
+        "opaque-paint"
+      ],
+      "metal": {
+        "name": "steel",
+        "finish": "mixed metal"
+      },
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "Turn this surface into a woven cotton fabric.",
+      "expected": "woven-fabric",
+      "returned": [
+        "woven-fabric"
+      ],
+      "rank": 1,
+      "goal": "Turn this surface into a woven cotton fabric.",
+      "category": "Fabric",
+      "intents": [
+        "detail"
+      ],
+      "candidates": [
+        "woven-fabric",
+        "wet-fabric",
+        "carbon-fiber",
+        "satin-cloth",
+        "patent-leather",
+        "soft-touch",
+        "satin",
+        "velvet",
+        "satin-varnish",
+        "denim",
+        "leather-wax",
+        "cape"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "Give the seat a natural leather finish.",
+      "expected": "leather-grain",
+      "returned": [
+        "leather-grain"
+      ],
+      "rank": 1,
+      "goal": "Give the seat a natural leather finish.",
+      "category": "Leather",
+      "intents": [
+        "detail"
+      ],
+      "candidates": [
+        "leather-grain",
+        "leather-wax",
+        "worn-leather",
+        "patent-leather",
+        "soft-touch",
+        "waxed-wood",
+        "suede",
+        "matte",
+        "rubber",
+        "satin-cloth",
+        "wet-fabric",
+        "oily-steel"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "I want the subtle grain of a walnut board.",
+      "expected": "wood-grain",
+      "returned": [
+        "wood-grain"
+      ],
+      "rank": 1,
+      "goal": "Subtle walnut grain texture",
+      "category": "Wood",
+      "intents": [
+        "detail"
+      ],
+      "candidates": [
+        "wood-grain",
+        "piano-lacquer",
+        "wet-wood",
+        "carved-wood",
+        "satin-varnish",
+        "laminate",
+        "waxed-wood",
+        "painted-wood",
+        "raw-timber",
+        "exterior-brick",
+        "wet-film",
+        "scale"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "Make it feel like rough granite.",
+      "expected": "natural-stone",
+      "returned": [
+        "natural-stone"
+      ],
+      "rank": 1,
+      "goal": "Make it feel like rough granite.",
+      "category": "Stone",
+      "intents": [
+        "more-detail"
+      ],
+      "candidates": [
+        "natural-stone",
+        "flatten-relief",
+        "wet-cobble",
+        "chalk",
+        "dry-after-rain",
+        "honed-stone",
+        "soft-touch",
+        "porcelain",
+        "wet-film",
+        "polish",
+        "polished-marble",
+        "soft-glare"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "Make a road out of dry asphalt.",
+      "expected": "road-asphalt",
+      "returned": [
+        "road-asphalt"
+      ],
+      "rank": 1,
+      "goal": "Make a road out of dry asphalt.",
+      "category": "Asphalt",
+      "intents": [
+        "dry"
+      ],
+      "candidates": [
+        "road-asphalt",
+        "damp-pavement",
+        "concrete",
+        "gravel",
+        "sand",
+        "wet-cobble",
+        "natural-stone",
+        "mud",
+        "rubber",
+        "dry-after-rain",
+        "chalk",
+        "slate"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    },
+    {
+      "prompt": "This is a plastic surface. Keep it nonmetallic.",
+      "expected": "dielectric",
+      "returned": [
+        "hard-plastic"
+      ],
+      "rank": null,
+      "goal": "Keep the surface nonmetallic while maintaining plastic characteristics.",
+      "category": "Plastic",
+      "intents": [
+        "detail"
+      ],
+      "candidates": [
+        "dielectric",
+        "powder-coat",
+        "ice",
+        "laminate",
+        "polished-marble",
+        "wet-film",
+        "hard-plastic",
+        "soft-touch",
+        "acrylic",
+        "wear-edges",
+        "snow",
+        "mud"
+      ],
+      "metal": null,
+      "qwen_calls": 2
+    }
+  ]
+}

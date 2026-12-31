@@ -84,23 +84,118 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(guidance.enforce(p.surface,g)[0].metalness,value)
             self.assertNotIn("metal_request",g)
 
-    def test_steel_retrieval_filters_finish_not_slider(self):
+    def selection(self, *, notes=None, examples=None, **changes):
+        data = dict(goal="Retain leather grain with a darker wet sheen.",category="Leather",
+                    intents=["wet","darken"],metal_finish="none",metal_name="",
+                    notes=["wet-film","base-color","leather-grain"] if notes is None else notes,
+                    examples=examples or [])
+        return dict(data, **changes)
+
+    @staticmethod
+    def model_response(data):
+        return dict(message=dict(content=json.dumps(data)),prompt_eval_count=7,eval_count=2)
+
+    def test_all_note_topics_reach_qwen_and_no_keyword_or_category_veto(self):
         p=self.steel_wall()
-        painted=self.save_example(p,"Painted steel wall","Metal")
-        p.stack[0].v[1]=.68
-        worn=self.save_example(p,"Worn steel wall with grime","Metal")
-        p.stack[0].v[1]=1
-        bare=self.save_example(p,"Bare steel wall","Metal")
-        for request,note,expected in [(p.prompt,"unpainted-metal",{bare.id,worn.id}),
-                                      ("Bare steel wall","unpainted-metal",{bare.id}),
-                                      ("Steel wall with grime","metal-mask",{worn.id}),
-                                      ("Painted steel wall","metal-mask",{painted.id})]:
-            p.prompt=request
-            report={"guidance":guidance.requirements(p,"Steel"),"estimated":{"roughness":.37,"metalness":0}}
-            with patch.object(references,"vector_scores",side_effect=lambda q,docs,r:[.88]*len(docs)):
-                references.retrieve(p,report)
-            self.assertEqual([r["id"] for r in report["retrieved"]],[note])
-            self.assertEqual({r["id"] for r in report["examples"]},expected)
+        p.prompt="Make this corridor look fit for a museum."
+        # Deliberately put Qwen's choice below every other cosine match.
+        notes=load(advisor.RULES)
+        self.assertGreaterEqual(len(notes),100)
+        self.assertEqual(len(set(n["id"] for n in notes)),len(notes))
+        self.assertEqual(len(set(n["text"] for n in notes)),len(notes))
+        scores=[-.8 if n["id"]=="polished-marble" else .9 for n in notes]
+        first=self.selection(notes=["polished-marble"],goal="Polish the marble.",category="Stone",intents=["polish"])
+        report={}
+        with patch.object(references,"vector_scores",return_value=scores) as vectors, \
+             patch.object(advisor,"api",side_effect=[self.model_response(first),
+                 self.model_response(dict(notes=["polished-marble","detail"]))]) as api, \
+             patch.object(guidance,"intents",side_effect=AssertionError("keyword fallback")), \
+             patch.object(guidance,"category",side_effect=AssertionError("category fallback")):
+            references.retrieve(p,report,dict(rules=notes,examples=[]))
+        self.assertEqual(vectors.call_args.args[0],p.prompt)
+        self.assertEqual(report["selection"]["catalog_size"],len(notes))
+        self.assertEqual(report["guidance"]["category"],"Stone")
+        self.assertEqual([r["id"] for r in report["retrieved"]],["polished-marble","detail"])
+        self.assertEqual([r["rank"] for r in report["retrieved"]],[1,2])
+        self.assertNotIn("score",report["retrieved"][0])
+        self.assertEqual([t["phase"] for t in report["turns"]],["retrieve","select_notes"])
+        self.assertEqual(token_usage(report)["total_tokens"],18)
+        self.assertEqual(api.call_count,2)
+
+    def test_bad_selection_retries_and_never_silently_uses_an_embedding_ranking(self):
+        report={}
+        invalid=self.model_response(self.selection(notes=["nonexistent"]))
+        with patch.object(references,"vector_scores",side_effect=lambda q,d,r:[1.]*len(d)), \
+             patch.object(advisor,"api",return_value=invalid), self.assertRaises(ValueError):
+            references.retrieve(self.p,report)
+        self.assertEqual(report["retrieved"],[])
+        self.assertEqual([t["attempt"] for t in report["turns"]],[1,2])
+
+    def test_empty_selection_and_manual_control_priority(self):
+        self.p.prompt="Give this the look of ash. Set roughness to 0.31."
+        self.p.lock[1]=True
+        report={"category_override":"Stone"}
+        with patch.object(references,"vector_scores",side_effect=lambda q,d,r:[1.]*len(d)), \
+             patch.object(advisor,"api",side_effect=[self.model_response(self.selection(notes=[])),
+                 self.model_response(dict(notes=[]))]):
+            references.retrieve(self.p,report)
+        self.assertEqual(report["retrieved"],[])
+        self.assertEqual(report["guidance"]["category"],"Stone")
+        self.assertEqual(report["guidance"]["bounds"]["roughness"]["min"],.31)
+        self.assertNotIn("metalness",report["guidance"]["bounds"])
+
+    def test_quoted_area_is_checked_against_request_and_only_on_flat_maps(self):
+        p=self.steel_wall()
+        p.prompt="Leave one fifth of the metal exposed."
+        chosen=self.selection(goal=p.prompt,category="Metal",intents=[],metal_finish="mixed metal",
+                              metal_name="steel",notes=["mixed-share"])
+        report={"seed":83}
+        responses=[chosen,dict(area_quote="one half",exposed_share=.5,notes=["mixed-share"]),
+                   dict(area_quote="one fifth",exposed_share=.2,notes=["mixed-share"])]
+        with patch.object(references,"vector_scores",side_effect=lambda q,d,r:[0.]*len(d)), \
+             patch.object(advisor,"api",side_effect=[self.model_response(x) for x in responses]):
+            references.retrieve(p,report)
+        target=report["guidance"]["metal_request"]
+        self.assertEqual(target["area_target"],dict(quote="one fifth",exposed_share=.2))
+        self.assertIn("validation_error",report["turns"][1])
+        self.assertEqual(advisor.plan_seed(report),83)
+        self.assertEqual(token_usage(report)["total_tokens"],27)
+        wrong=engine.MetalReply(tool="apply_material",observation="Mixed.",coverage="mixed",material=p.surface)
+        with self.assertRaises(engine.FinishConflict):
+            engine.check_metal(wrong,target,True)
+        engine.check_metal(wrong,target,False)
+        engine.check_metal(wrong.model_copy(update={"material":p.surface.model_copy(update={"metalness":.2})}),target,True)
+
+    def test_no_match_does_not_force_a_reference_or_invent_an_area(self):
+        p=self.steel_wall()
+        p.prompt="Show patches of exposed steel."
+        reading=self.selection(goal=p.prompt,category="Metal",intents=[],metal_finish="mixed metal",
+                               metal_name="steel",notes=[])
+        report={}
+        with patch.object(references,"vector_scores",side_effect=lambda q,d,r:[1.]*len(d)), \
+             patch.object(advisor,"api",side_effect=[self.model_response(reading),
+                 self.model_response(dict(area_quote="",exposed_share=None,notes=[]))]):
+            references.retrieve(p,report)
+        self.assertEqual(report["retrieved"],[])
+        self.assertNotIn("area_target",report["guidance"]["metal_request"])
+
+    def test_model_labels_alone_cannot_adjust_brightness_or_relief(self):
+        p=ps.read_project("leather")
+        p.prompt="Soften the top coat."
+        result=guidance.requirements(p,"",reading=self.selection(intents=["darken","less-detail"]))
+        self.assertEqual(result["bounds"],{})
+        self.assertEqual(guidance.enforce(p.surface,result),(p.surface,[]))
+
+    def test_three_agent_cases_and_metrics(self):
+        import check_intent
+        cases=load(check_intent.CASES)
+        self.assertEqual(len({case["id"] for case in cases}),32)
+        keys={r["id"] for r in load(advisor.RULES)}
+        for case in cases:
+            _,report=check_intent.setup(case,{})
+            self.assertNotIn("targets",report)
+            self.assertTrue(set(case.get("allowed",[])+case.get("forbidden",[]))<=keys)
+        self.assertEqual(check_intent.misses({"a":.31,"b":[.8,1],"c":.9},{"a":.31,"b":.8}),["c"])
 
     def test_metal_evidence_uses_the_source_and_custom_mask(self):
         p=self.steel_wall()
@@ -134,6 +229,11 @@ class StudioTests(unittest.TestCase):
             p.mode="B4"
             expected=.67 if override is None else override
             def fake_chat(endpoint,request):
+                if request["format"]["title"]=="Selection":
+                    return self.model_response(self.selection(notes=["unpainted-metal"],category="Metal",
+                        goal="A steel wall.",intents=[],metal_name="steel",metal_finish="metal surface"))
+                if request["format"]["title"]=="NoteSelection":
+                    return self.model_response(dict(notes=["unpainted-metal"]))
                 initial=len(request["messages"][1]["images"])==1
                 first=initial and len(request["messages"])==2
                 prompt=json.loads(request["messages"][1]["content"].splitlines()[0])
@@ -162,14 +262,14 @@ class StudioTests(unittest.TestCase):
                  patch.object(engine,"render",return_value=self.root/"preview.png"):
                 path=engine.run_job("suggest",p,{},lambda _:None,confirm)
             info=load(path/"metrics.json")
-            self.assertEqual(len(info["turns"]),3)
+            self.assertEqual(len(info["turns"]),5)
             self.assertNotIn("review_error",info)
-            self.assertEqual(info["turns"][0]["rejected"]["material"]["metalness"],0)
-            self.assertIn("finish_conflict",info["turns"][0])
+            self.assertEqual(info["turns"][2]["rejected"]["material"]["metalness"],0)
+            self.assertIn("finish_conflict",info["turns"][2])
             self.assertEqual(info["schema_failures"],0)
-            self.assertEqual(info["token_usage"]["total_tokens"],21)
-            self.assertEqual(info["turns"][1]["applied"]["metalness"],.67)
-            self.assertEqual(info["turns"][2]["applied"]["metalness"],expected)
+            self.assertEqual(info["token_usage"]["total_tokens"],39)
+            self.assertEqual(info["turns"][3]["applied"]["metalness"],.67)
+            self.assertEqual(info["turns"][4]["applied"]["metalness"],expected)
             self.assertEqual(p.surface.metalness,expected)
             self.assertNotIn("Assumed paint",info["observation"])
 
@@ -233,6 +333,10 @@ class StudioTests(unittest.TestCase):
             return dict(action="apply",material=dict(plan["proposed"],roughness=.67,metalness=1))
         with patch.object(advisor,"ensure_models",return_value={}), \
              patch.object(references,"vector_scores",side_effect=lambda q,d,r:[.85]*len(d)), \
+             patch.object(advisor,"api",side_effect=[self.model_response(self.selection(examples=["E1"])),
+                 self.model_response(dict(notes=["wet-film"])),self.model_response(self.selection()),
+                 self.model_response(dict(notes=["wet-film"])),self.model_response(self.selection(examples=["E1"])),
+                 self.model_response(dict(notes=["wet-film"]))]), \
              patch.object(engine,"decision",return_value=(p.surface,"proposed","apply_material")):
             path=engine.run_job("suggest",p,{},lambda _:None,answer)
             info=load(path/"metrics.json")
@@ -251,6 +355,8 @@ class StudioTests(unittest.TestCase):
         for exc in (ValueError("Bad tool reply"),TimeoutError("Review timed out")):
             with patch.object(advisor,"ensure_models",return_value={}), \
                  patch.object(references,"vector_scores",side_effect=lambda q,d,r:[.85]*len(d)), \
+                 patch.object(advisor,"api",side_effect=[self.model_response(self.selection(intents=[],goal=p.prompt)),
+                     self.model_response(dict(notes=["wet-film"]))]), \
                  patch.object(engine,"decision",side_effect=[(p.surface,"initial","apply_material"),exc]), \
                  patch.object(engine,"bake"),patch.object(engine,"render",return_value=self.root/"preview.png"):
                 path=engine.run_job("suggest",p,{},lambda _:None)
@@ -539,38 +645,36 @@ class StudioTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             guidance.requirements(p,"Leather")
 
-    def test_hybrid_retrieval(self):
+    def test_examples_selected_by_model_only_after_approval(self):
         p=ps.read_project("leather")
         good=self.save_example(p,"Wet leather, dark satin","Leather")
-        self.save_example(p,"Dry leather","Leather")
-        self.save_example(p,"Wet concrete","Stone")
-        report={"guidance":guidance.requirements(p,"Leather"),"estimated":good.estimated}
-        with patch.object(references,"vector_scores",side_effect=lambda q,docs,r:[.85]*len(docs)):
+        avoid=self.save_example(p,"Dry leather","Leather")
+        different=self.save_example(p,"Wet concrete","Stone")
+        references.set_enabled(avoid.id,False)
+        report={}
+        def choose(project,log,catalog,samples):
+            self.assertEqual({v[1] for v in samples.values()},{good.caption,different.caption})
+            key=next(k for k,v in samples.items() if v[1]==different.caption)
+            return SimpleNamespace(model_dump=lambda:self.selection(),examples=[key],notes=["wet-film"])
+        with patch.object(references,"vector_scores",side_effect=lambda q,d,r:[-.5]*len(d)), \
+             patch.object(references,"choose",side_effect=choose), \
+             patch.object(references,"read_notes",return_value=["wet-film"]):
             references.retrieve(p,report)
-        self.assertEqual([r["id"] for r in report["examples"]],[good.id])
-        ids=[r["id"] for r in report["retrieved"]]
-        self.assertIn("wet-film",ids)
-        self.assertIn("base-color",ids)
-        self.assertTrue(references.incompatible({"matte"},{"wet"}))
-        self.assertFalse(references.incompatible({"darken"},{"darken","brighten"}))
-        self.assertNotIn("matte",ids)
-        self.assertNotIn("polish",ids)
-        self.assertLessEqual(len(ids),3)
+        self.assertEqual([r["id"] for r in report["examples"]],[different.id])
+        self.assertNotIn("score",report["examples"][0])
 
     def test_existing_finish_is_not_a_request_for_more_gloss(self):
         p=ps.read_project("leather")
         p.prompt="The leather is too shiny. Make it matte."
-        g=guidance.requirements(p,"Leather")
-        self.assertIn("matte",g["intents"])
-        self.assertNotIn("polish",g["intents"])
-        self.assertEqual(guidance.intents("This is too dull, polish it."),["polish"])
-        report={"guidance":g}
-        with patch.object(references,"vector_scores",side_effect=lambda q,d,r:[.52]*len(d)):
+        answer=self.selection(goal="Soften the leather sheen.",notes=["matte"],intents=["matte"])
+        report={}
+        with patch.object(references,"vector_scores",side_effect=lambda q,d,r:[.52]*len(d)), \
+             patch.object(advisor,"api",side_effect=[self.model_response(answer),
+                 self.model_response(dict(notes=["matte"]))]):
             references.retrieve(p,report)
-        ids=[row["id"] for row in report["retrieved"]]
-        self.assertIn("matte",ids)
-        self.assertNotIn("wet-film",ids)
-        self.assertNotIn("polish",ids)
+        self.assertEqual(report["guidance"]["intents"],["matte"])
+        self.assertEqual([row["id"] for row in report["retrieved"]],["matte"])
+        self.assertEqual(guidance.intents("This is too dull, polish it."),["polish"])
 
     def test_embedding_cache_and_token_counts(self):
         report={"models":{advisor.EMBED:"test"}}
@@ -587,6 +691,7 @@ class StudioTests(unittest.TestCase):
 
     def run_ai(self,mode,ratings=None,preferences=()):
         p=ps.read_project("leather")
+        p.prompt+=" Set brightness to 0.95."
         p.stack=p.stack[:1]
         p.at=0
         p.mode=mode
@@ -594,7 +699,11 @@ class StudioTests(unittest.TestCase):
         votes = iter(preferences)
         def fake_chat(endpoint,request):
             self.assertEqual(endpoint,"chat")
-            images=request["messages"][1]["images"]
+            images=request["messages"][1].get("images",[])
+            if request["format"]["title"]=="Selection":
+                return self.model_response(self.selection())
+            if request["format"]["title"]=="NoteSelection":
+                return self.model_response(dict(notes=["wet-film","base-color","leather-grain"]))
             if "choice" in request["format"]["properties"]:
                 data={"choice":next(votes),"evidence":"The grain is clearer."}
             elif len(images)>2:
@@ -603,7 +712,7 @@ class StudioTests(unittest.TestCase):
                 data={"scores":[dict(adherence=n,plausibility=n,detail=n) for n in ratings],
                       "observation":"The earlier render looks closer."}
             else:
-                i=chat.call_count
+                i=chat.call_count-(2 if mode in ("B2","B3","B4") else 0)
                 data={"tool":"apply_material","observation":f"Edit {i}",
                       "material":dict(p.surface.model_dump(),roughness=.1*i,color_gain=1.,metalness=1.)}
             return dict(message=dict(content=json.dumps(data)),prompt_eval_count=7,eval_count=2)
@@ -630,19 +739,19 @@ class StudioTests(unittest.TestCase):
             info=self.run_ai(mode)
             self.assertEqual(len(info["retrieved"]),count)
             self.assertEqual(info["rag"],mode=="B2")
-            self.assertEqual(len(info["turns"]),1)
+            self.assertEqual(len(info["turns"]),3 if mode=="B2" else 1)
             self.assertFalse(info.get("passes"))
 
     def test_final_vs_highest_scoring_render(self):
         last=self.run_ai("B3")
         self.assertEqual(last["selected_pass"],3)
-        self.assertEqual(len(last["turns"]),3)
+        self.assertEqual(len(last["turns"]),5)
         best=self.run_ai("B4",[3,5,1])
         self.assertEqual(best["revisions"],2)
         self.assertEqual(best["selected_pass"],2)
         self.assertEqual(best["preview"],"pass-1/comparison.png")
         self.assertEqual(best["material"]["roughness"],.2)
-        self.assertEqual(len(best["turns"]),4)
+        self.assertEqual(len(best["turns"]),6)
         self.assertEqual(best["turns"][-1]["images"],4)
         self.assertEqual(best["passes"][1]["points"],20)
         # Even the highest visual score cannot override a locked value or a hard request.
@@ -661,10 +770,10 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(info["selected_pass"],2)
         self.assertEqual(info["material"]["roughness"],.2)
         self.assertEqual(info["preview"],"pass-1/comparison.png")
-        self.assertEqual(info["token_usage"]["qwen_calls"],6)
+        self.assertEqual(info["token_usage"]["qwen_calls"],8)
         self.assertEqual(ps.read_project("leather").surface.roughness,.2)
         history = engine.recent("leather")[0]
-        self.assertEqual(history["workflow_version"],4)
+        self.assertEqual(history["workflow_version"],workflows.VERSION)
         self.assertEqual(history["tie_break"]["result"],"confirmed")
         self.assertEqual([v["pass"] for v in history["tie_break"]["votes"]],[2,2])
 

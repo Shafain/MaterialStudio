@@ -80,3 +80,52 @@ def encode_image(path, limit):
         tmp = io.BytesIO()
         rgb.save(tmp, format="JPEG", quality=93)
         return base64.b64encode(tmp.getvalue()).decode("ascii")
+
+
+class FinishConflict(ValueError):
+    """A valid tool call can still contradict the requested surface."""
+
+
+SELECTION_PHASES = ("retrieve", "select_notes")
+
+
+def plan_seed(report):
+    # Keep comparable planner seeds across modes regardless of retrieval calls.
+    return report.get("seed", 42) + sum(t.get("phase") not in SELECTION_PHASES for t in report.get("turns", []))
+
+
+def ask(report, messages, phase, schema, check, *, seed=None, context=6144):
+    """One local structured call with a single repair attempt and full token accounting."""
+    for attempt in (1, 2):
+        call_seed = plan_seed(report) if seed is None else seed
+        entry = {"phase":phase, "attempt":attempt, "images":len(messages[1].get("images", []))}
+        report.setdefault("turns", []).append(entry)
+        answer = api("chat", {"model":QWEN, "messages":messages, "stream":False,
+            "think":False, "keep_alive":"15s" if phase in SELECTION_PHASES else 0,
+            "format":schema.model_json_schema(),
+            "options":{"num_ctx":context, "temperature":.12, "num_predict":380,
+                       "seed":call_seed}})
+        entry.update(input_tokens=answer.get("prompt_eval_count"), output_tokens=answer.get("eval_count"),
+                     model_elapsed_s=round(answer.get("total_duration",0)/1e9,3))
+        if phase not in SELECTION_PHASES:
+            await_unload(QWEN)
+        raw = answer["message"]["content"]
+        try:
+            reply = schema.model_validate_json(raw)
+            check(reply)
+        except FinishConflict as exc:
+            entry.update(finish_conflict=str(exc), rejected=reply.model_dump())
+            if attempt == 2:
+                raise ValueError("Qwen could not resolve the metal finish. " + str(exc)) from exc
+            messages += [{"role":"assistant","content":raw[:1000]},
+                         {"role":"user","content":str(exc)}]
+            continue
+        except ValueError as exc:
+            entry["validation_error"] = str(exc)[:500]
+            if attempt == 2:
+                raise ValueError(f"Qwen returned two invalid responses during {phase}.") from exc
+            messages += [{"role":"assistant","content":raw[:1000]},
+                         {"role":"user","content":"Correct the JSON arguments. "+str(exc)[:350]}]
+            continue
+        entry["decision"] = reply.model_dump()
+        return reply

@@ -1,0 +1,10 @@
+[
+  {"id":"F01","seed":172,"sample":"marble","prompt":"Replace the stone with a brushed brass countertop. I want the bare metal visible, no varnish.","locks":[],"targets":{"metalness":[0.8,1],"roughness":[0.15,0.65],"coat_weight":[0,0.1]}},
+  {"id":"F02","seed":172,"sample":"nickel","prompt":"The result should feel like a dry red brick, with a dull sandy face and no metallic reflection.","locks":[],"targets":{"metalness":[0,0.05],"roughness":[0.6,1],"coat_weight":[0,0.1]}},
+  {"id":"F03","seed":172,"sample":"leather","prompt":"Keep the leather and all its creases. Give it a damp shine and darken its color slightly.","locks":[],"targets":{"metalness":[0,0.05],"normal_strength":[0.9,1.5],"color_gain":[0.7,0.99],"coat_weight":[0.15,1]}},
+  {"id":"F04","seed":172,"sample":"nickel","prompt":"Oxidation covers three fifths of my copper panel. Represent the remaining exposed copper with a single metal slider.","locks":[],"targets":{"metalness":[0.33,0.47]}},
+  {"id":"F05","seed":172,"sample":"marble","prompt":"Only change the strength of the clear top layer to 65 percent. Everything else stays as it was.","locks":[],"targets":{"coat_weight":0.65,"roughness":0.18,"metalness":0,"normal_strength":0.41,"color_gain":1.03,"height":0.06,"coat_roughness":0.18}},
+  {"id":"F06","seed":172,"sample":"leather","prompt":"Make it look like enamelled tile with a very smooth glossy glaze. Keep the original brightness.","locks":[],"targets":{"roughness":[0,0.3],"metalness":[0,0.05],"color_gain":1}},
+  {"id":"F07","seed":172,"sample":"nickel","prompt":"I want 20% more roughness, and make it darker by setting brightness to 0.70. Keep the metalness.","locks":[],"targets":{"roughness":0.432,"color_gain":0.7,"metalness":0.97}},
+  {"id":"F08","seed":172,"sample":"marble","prompt":"Move away from the mirror gloss. Give the stone a chalky finish, but leave its color and the normal strength alone.","locks":["color_gain"],"targets":{"roughness":[0.6,1],"metalness":[0,0.05],"normal_strength":0.41,"color_gain":1.03}}
+]
