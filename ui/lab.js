@@ -2,14 +2,14 @@
 // Study summaries are local files. Updating the chart never starts an experiment.
 const studyPanel=(()=>{
  const q=id=>document.querySelector('#sx-'+id)
- let api,loadStudy,displayError,answer,reviewer,chosen='',pending=false,inApp=false,pausing=false
+ let api,loadStudy,displayError,openDialog,answer,reviewer,chosen='',pending=false,inApp=false,pausing=false
  const descriptions={
   B0:'Preset uses fixed rules on the estimated texture maps.',
   B1:'Qwen reads your request and texture once.',
   B2:'Retrieval adds the most relevant shader notes and any matching examples.',
   B3:'Review lets Qwen inspect a render and revise it up to twice. It keeps the last pass.',
-  B4:'Best pass chooses among those renders using request checks and Qwen scores.',
-  ALL:'All notes sends the full shader guide without a search.'
+  B4:'Best pass requires your constraints. From version 6, Qwen scores come first and finish checks break ties. Earlier versions prioritized finish checks.',
+  ALL:'All shader notes uses the full guide. The editor renders one comparison without AI visual review.'
  }
  const guides={
   median_success_s:'Seconds per successful run, including CHORD and Blender. Reference preparation is timed separately.',
@@ -154,11 +154,11 @@ const studyPanel=(()=>{
     }
     q('scores').append(row)
    })
-   if(!q('blind').open)q('blind').showModal()
+   openDialog(q('blind'))
   })
  }
- function connect(bridge,request,save,box){
-  api=bridge;loadStudy=save;displayError=box
+ function connect(bridge,request,save,box,show){
+  api=bridge;loadStudy=save;displayError=box;openDialog=show
   q('studyselect').onchange=()=>refresh(q('studyselect').value)
   q('resume').onclick=()=>box('Continue unfinished trials with the saved inputs and reference materials?',()=>request('benchmark',{resume:chosen}),'Resume')
   q('pause').onclick=pause
@@ -170,7 +170,7 @@ const studyPanel=(()=>{
   q('reviewclose').onclick=()=>q('blind').close()
   q('blind').onclose=()=>{requestID++;refresh()}
   q('nextscore').onclick=()=>rate(answer)
-  setInterval(()=>{if(q('dashboard').closest('[data-panel]').offsetWidth&&!q('blind').open)refresh()},6000)
+  setInterval(()=>{if(!document.hidden&&!document.querySelector('dialog[open]')&&q('dashboard').closest('[data-panel]').offsetWidth)refresh()},6000)
  }
  function busy(active,key=''){
   inApp=active;pausing=false

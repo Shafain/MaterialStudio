@@ -26,7 +26,7 @@ import guidance
 import references
 import workflows
 from cycles_preview import Preview
-from engine import approve, job_path, run_job, recent
+from engine import approve, job_path, run_job, recent, render_saved_preview
 from projects import (ROOT, DATA, JOBS, PRESETS, Project, new_project, payload, read_project,
                       set_mask, shelf, encoded)
 from runtime import blender_path, load
@@ -234,7 +234,8 @@ class Bridge(QObject):
                 project=Project.model_validate(req["project"])
                 if self.current!=project.id:
                     raise ValueError("Reopen this project to refresh the session.")
-                project.save()
+                if action!="renderSaved":
+                    project.save()
             if action=="save":
                 return
             if action=="open":
@@ -280,6 +281,12 @@ class Bridge(QObject):
             elif action in ("extract","suggest","export"):
                 job=run_job(action,p,req.get("options",{}),self.progress.emit,
                             self.confirm_plan if action=="suggest" else None)
+            elif action=="renderSaved":
+                render_saved_preview(p,req["job"],self.progress.emit)
+                serialized=json.dumps({"action":action,"job":req["job"],"jobs":recent(p.id)})
+                self.busy=False
+                self.result.emit(serialized)
+                return
             elif action=="approve":
                 saved=approve(p,req["caption"],req["category"],req["rating"],self.progress.emit)
             elif action=="reference":

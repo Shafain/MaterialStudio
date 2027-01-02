@@ -16,7 +16,7 @@ Material Studio turns a single color texture into an editable material. The user
 |---|---|
 | Local inference | Ubisoft CHORD, Qwen3.5 4B, and Nomic Embed Text run on the laptop. Model weights stay fixed. |
 | Rendering | A fast editor preview, interactive Cycles updates, and editable Blender exports work on the RTX 4060 Laptop GPU. |
-| Engineering checks | 56 automated tests cover retrieval, tool validation, B4 tie handling, token accounting and other behavior. [Model checks](RAG.md#measuring-request-matching) use the actual local models. |
+| Engineering checks | 67 automated tests cover retrieval, tool validation, render identity, B4 ranking and ties, token accounting and other behavior. [Model checks](RAG.md#measuring-request-matching) use the actual local models. |
 | Completed study | 8 inputs × 5 workflows × 2 repetitions. All 80 scenes reopened in Blender and all 400 exported maps passed file checks. |
 | Open question | Which workflow produces the most convincing material for a person viewing it? No independent human scores have been collected in this snapshot. |
 
@@ -74,7 +74,7 @@ For a demonstration with no model calls, use the three included samples and thei
 | Estimate maps for a new input image | A separate local CHORD checkout, its CUDA Python environment, and cached model files |
 | Ask for B1 or ALL suggestions on a prepared texture | Ollama and `qwen3.5:4b` |
 | Choose relevant shader notes or examples | Ollama with `qwen3.5:4b`, `nomic-embed-text:latest` and the desktop FAISS dependency |
-| Use Live Cycles, B3/B4 review, render a new reference, or create a new Blender scene | Blender with an NVIDIA OptiX device |
+| Use Live Cycles, the ALL comparison, B3/B4 review, render a new reference, or create a new Blender scene | Blender with an NVIDIA OptiX device |
 | Reproduce the full study | All components above and the eight files referenced by [tasks.json](tasks.json) in the CHORD examples directory |
 
 ### Desktop environment
@@ -195,6 +195,8 @@ In B2, B3 and B4, Qwen reads the request and input image, identifies the intende
 
 CHORD estimates the original surface. A material name such as steel describes the target and leaves the slider open. For a metal request, Qwen also sees the 10th, 50th and 90th percentiles of base color luminance, roughness and metalness, along with the map mode. It classifies the requested surface as bare, mixed or covered and explains its choice. Explicit numeric targets, preserved values, locks and edits in the confirmation dialog take priority.
 
+In B4, when Qwen identifies the target family as Metal and the metalness control is open, a separate text-only call checks the requested finish. Qwen quotes the words supporting exposed, opaque-covered or partly covered metal. The program verifies the quote occurs in the request. The plan and reviews reuse this interpretation. If the finish is unspecified, the original interpretation remains available. A matching quote alone cannot prove that the model understood it correctly.
+
 The app checks for conflicting choices. For example, a uniform fully metallic map cannot express a partly exposed wall. The app asks Qwen to reconsider once and records the reason, the rejected reply and both calls' tokens. If the second response still conflicts, planning stops or review keeps the validated render. **Lab → Run details → How the model judged metalness** shows the evidence. A flat map can only approximate mixed coverage with one value. Use an imported mask for spatial control.
 
 The sliders display rounded values. The English parser is heuristic. Use an explicit target or lock for a critical value. A conflicting lock wins and triggers a warning. Some finish cues are **soft checks** for comparing renders. For example, the matte check looks for roughness of at least 0.55 and coat weight of at most 0.20.
@@ -247,24 +249,34 @@ The visual workflows render the first validated proposal using Blender Cycles. Q
 | B1 | Qwen single pass | One vision-guided plan without retrieval or visual review. |
 | B2 | RAG single pass | Two Qwen reference selection steps followed by one vision-guided material proposal. |
 | B3 | Visual review | B2 plus up to two revisions. Keeps the last distinct pass. |
-| B4 | Best visual result | Default. Uses the review loop, then chooses among eligible passes. |
-| ALL | All shader notes | Sends the complete rulebook once without embeddings or saved examples. Used in the optional notes comparison. |
+| B4 | Best visual result | Default. Among eligible renders, the highest average Qwen visual score wins. Finish checks break ties. |
+| ALL | All shader notes | Qwen uses the full guide without embeddings or saved examples. The editor renders one Cycles comparison after approval. |
+
+In **All shader notes**, choose **Apply and render** to compare the original texture and approved edit under the same camera and light. Open **Lab → Run details → Inspect rendered material** for the edited view and its settings. The comparison adds rendering time and zero model tokens. Qwen does not score or revise it. Study trials already render a final export and skip this extra editor step.
+
+For an older ALL run or an interrupted preview, choose **Render saved settings** in Lab. Studio uses the recorded material, shape, light and map modes with the matching source and cached maps. The comparison and separate timing record go into the run’s `saved-preview/` folder. The original measurements and editor history stay intact.
 
 **B4 selection order**
 
-1. Reject a pass that violates a locked control or required range.
-2. Prefer the pass satisfying the greatest number of recognized finish checks.
-3. For multiple renders, Qwen scores request adherence, physical plausibility, and detail preservation from 1 to 5. The score is `2 × adherence + plausibility + detail`, up to 20 points. It breaks ties in the finish checks.
+1. Exclude passes that violate a lock, a confirmed manual edit or a required range. A verified exposure request also rules out an opposite metalness endpoint when a compatible pass exists. This guard uses the baked map mean at 8-bit precision. It applies to exposed metal versus effectively zero and opaque covering versus fully metallic. It skips custom masks, mixed coverage and explicit user overrides.
+2. Select the highest average Qwen visual score among eligible renders. Each assessment rates request adherence, physical plausibility and texture detail from 1 to 5. The total is `2 × adherence + plausibility + detail`, up to 20 points. With multiple renders, Qwen scores the same candidates twice, moving every image and keeping the seed fixed. Each component is averaged across the two orders. Half points are possible. If only the first comparison succeeds, Lab shows a warning and uses that assessment.
+3. If the top scores are equal, prefer the pass meeting more finish checks. These checks use slider thresholds for effects such as sharp highlights and retained detail.
 4. Only tied leaders get another check. When just roughness differs and the prompt asks to keep detail, B4 compares texture structure with the original Cycles view. If the pattern match is close, a request for polished or matte shading can be resolved using the actual mean roughness of the baked maps.
 5. For an unresolved tie, Qwen sees the original texture and anonymous render options without pass numbers, scores or slider values. It can decline to choose. B4 accepts a preference only if the same render wins again when every image changes position with the same seed. If evidence is inconclusive, the earlier tied pass is retained. If scoring fails, the app falls back to finish checks and pass order.
 
-In **Lab → Run details → Cycles passes**, expand **How the tie was checked** for the measurements or both image orders and judgments. A tie adds up to two visual judgments, each with the usual single repair attempt for an invalid reply. Their tokens and time are included in the run totals. A single valid render or a clear winner needs no extra call. Lab flags interrupted reviews separately.
+For example, if all three passes meet the user's constraints and score 14, 20 and 8, Pass 2 wins even when Pass 3 meets more finish checks.
+
+Each candidate has a letter linked to its rendered image, actual control values, baked roughness and metalness averages, and prior review feedback when available. The source texture comes last and is excluded from scoring. For each letter Qwen must echo the measured metalness as a whole percentage. The app checks the labels and values and requests one correction for a mismatch or a contradictory adherence judgment. The app records the raw ratings and explanations for both orders. The CSV phases are `verify_surface` when needed, `compare` and `compare_rotated`. Extra calls increase local inference time and tokens. The render limit remains three.
+
+In **Lab → Run details → Cycles passes**, open a pass and expand **Qwen visual score** to inspect the three ratings. For unresolved ties, expand **How the tie was checked** for the measurements or both image orders and judgments. A tie adds up to two visual judgments, each with the usual single repair attempt for an invalid reply. Their tokens and time are included in the run totals. A single valid render or a clear winner needs no extra call. Lab flags interrupted reviews separately.
 
 The image comparison is a heuristic for the studio's aligned previews. It measures normalized correlation of local grayscale detail at the center of the subject in two windows, 40% and 56% of the shorter image side. Both must favor the same render by at least 0.01. Flat areas, missing measurements or conflicting evidence defer to visual judgment. For directional roughness requests, a difference under 0.01 is inconclusive. The benefit is capped at 0.12 for polish and 0.90 for matte using the shader notes. These checks select an existing render and never rewrite its sliders.
 
 These scores are internal selection signals. Independent human evaluation is still required to assess visual quality.
 
-**Older projects.** [workflows.py](workflows.py) uses version 5 for model-selected references. Version 4 introduced the extra B4 tie checks. The bundled study used version 3, where equal finish checks and visual scores favored the earlier render. Its results are unchanged. Start a new study to measure version 5. A historical B2 record without a workflow version represented the earlier full review. The UI labels it accordingly and migrates that editor mode to B4.
+**Older projects.** [Workflow 7](workflows.py) introduced surface verification and two-order scoring. Version 6 gave Qwen visual scores priority over finish checks. Older records retain their original scores and selection. For pre-6 B4 runs, Lab can offer **Inspect Pass** when the saved ratings identify a different unique winner under the score-first rule. Choose **Use these settings** to create an undoable edit with the current locks. Start a new B4 run to get a fresh assessment.
+
+Version 5 introduced model-selected references. Version 4 introduced the extra B4 tie checks. The bundled study used version 3 and its results are unchanged. Start a new study to measure version 7. A historical B2 record without a workflow version represented the earlier full review. The UI labels it accordingly and migrates that editor mode to B4.
 
 ## Rendering
 
@@ -400,6 +412,8 @@ Use PowerShell from the folder containing `app.py`. The tests use isolated tempo
 & .\.venv\Scripts\python.exe -B -m unittest -v
 ```
 
+To test popup behavior in a hidden desktop window, run `& .\.venv\Scripts\python.exe -B check_dialogs.py`. This checks the pass viewer at two sizes and checks all six dialog backdrops. It uses a temporary sample project and leaves your runs untouched.
+
 For actual Qwen and Nomic inference on the three agents’ requests, run the following checks. The [RAG guide](RAG.md#measuring-request-matching) explains the test criteria and limitations. The output files are separate from the supplied results.
 
 ```powershell
@@ -496,6 +510,7 @@ To replace the shareable measurements after collecting new evidence, run `study_
 
 ### Troubleshooting
 
+- **A dialog flickers on hover.** Restart Studio after updating the UI files. If it persists, close Studio and run `start-software-ui.cmd`. This switches WebEngine compositing and 2D canvas drawing to the CPU for that session. CHORD, Qwen and Blender keep their usual GPU settings. Use `start.cmd` to return to the standard interface.
 - **The app will not start.** Check `.venv\Scripts\python.exe`, run `setup.cmd` if needed, then run `app.py` from PowerShell to see the error. Look in `data/errors.log` and `data/interface.log` when present.
 - **A new texture stays in draft.** Check the format and size, `CHORD_REPO`, cached model files, the separate CUDA interpreter, and the run's `chord.log`. Close other GPU-heavy applications and use **Generate maps**.
 - **An AI suggestion fails.** Check `ollama list` for the exact model tags and confirm that the local service responds. B1 can isolate Qwen from retrieval. B2 can test retrieval without a Cycles review.
@@ -514,7 +529,7 @@ The current system is ready for a course demonstration. A useful next step is to
 - In Live Cycles, change roughness and metalness. The edited render should change while the original stays fixed. Changing geometry should update both sides.
 - Open the rebuilt ZIP in a clean writable directory. Confirm **Lab → Study** shows the recorded results, then open the report and CSV without local projects or private study logs.
 
-The 56 automated tests are included in the project. The additional desktop and real GPU checks were performed separately on the development laptop. Screens from 920 × 640 through 1920 × 1080 were exercised. The clean-package check confirmed that the dashboard could display all 80 results without the private study directory.
+The 67 automated tests are included in the project. The additional desktop and real GPU checks were performed separately on the development laptop. Screens from 920 × 640 through 1920 × 1080 were exercised. The clean-package check confirmed that the dashboard could display all 80 results without the private study directory.
 
 ### Short explanation for a teacher
 

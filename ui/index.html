@@ -263,10 +263,12 @@
  <button class="strong full gap" id="sx-nextscore" disabled>Save and continue</button>
 </dialog>
 <dialog id="sx-alert"><h3 id="sx-alerttitle">Material Studio</h3><div id="sx-error" class="gap"></div><div class="end gap"><button id="sx-no">Cancel</button><button id="sx-ok" class="strong">OK</button></div></dialog>
-<dialog id="sx-inspect">
+<dialog id="sx-inspect" aria-labelledby="sx-passname">
  <div class="bt wrap"><h3 id="sx-passname"></h3><button id="sx-closepass" class="small">Back to Lab</button></div>
- <img id="sx-passimage" alt="Cycles render of this pass">
- <div id="sx-passdetails"></div>
+ <div id="sx-passbody" role="region" aria-label="Preview and pass details" tabindex="0">
+  <img id="sx-passimage" alt="Cycles render of this pass">
+  <div id="sx-passdetails"></div>
+ </div>
  <button class="strong full" id="sx-usepass">Use these settings</button>
  <div class="muted gap">Keeps your current locks, geometry, light and map modes.</div>
 </dialog>

@@ -86,7 +86,7 @@ class FinishConflict(ValueError):
     """A valid tool call can still contradict the requested surface."""
 
 
-SELECTION_PHASES = ("retrieve", "select_notes")
+SELECTION_PHASES = ("retrieve", "verify_surface", "select_notes")
 
 
 def plan_seed(report):

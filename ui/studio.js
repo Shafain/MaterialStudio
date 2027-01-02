@@ -116,6 +116,13 @@ q('zoom').onclick=()=>{
  q('zoom').textContent=zoom?'Fit':'Zoom 2×';showSplit()
 }
 
+function openDialog(dialog){
+ if(dialog.open)return
+ dialog.showModal()
+ // Chromium restores the previous scroll offset when reusing a dialog.
+ dialog.scrollTop=0
+ dialog.querySelectorAll('.quote,#sx-passbody,#sx-error,#sx-choice').forEach(el=>el.scrollTop=0)
+}
 function showProposal(raw){
  const plan=JSON.parse(raw),dialog=q('plan')
  clearInterval(timer);q('wait').close()
@@ -174,7 +181,7 @@ function showProposal(raw){
   bridge.decide(JSON.stringify(data))
  }
  q('kind').onchange=dirty;dirty()
- q('proceed').textContent=plan.visual?'Apply and review':'Apply settings'
+ q('proceed').textContent=plan.visual?'Apply and review':plan.render_once?'Apply and render':'Apply settings'
  q('proceed').onclick=()=>{
   const material={...plan.proposed}
   for(const [el,key,original] of inputs){
@@ -186,7 +193,7 @@ function showProposal(raw){
  q('replan').onclick=()=>reply({action:'replan',category:q('kind').value,exclude:examples.filter(([b])=>!b.checked).map(([,id])=>id)})
  q('planback').onclick=()=>reply({action:'cancel'})
  dialog.oncancel=e=>{e.preventDefault();reply({action:'cancel'})}
- dialog.showModal();dialog.scrollTop=0
+ openDialog(dialog)
 }
 
 
@@ -195,7 +202,7 @@ function box(text,confirm=null,label="OK"){
  q('error').textContent=text;q('no').hidden=!confirm
  q('ok').textContent=label
  q('ok').onclick=()=>{q('alert').close();if(confirm)confirm()}
- q('alert').showModal()
+ openDialog(q('alert'))
 }
 q('no').onclick=()=>q('alert').close()
 q('wait').oncancel=e=>e.preventDefault()
@@ -216,7 +223,7 @@ function working(label){
  if(busy){
   q('busy').textContent=label;started=Date.now();q('elapsed').textContent='Starting…'
   timer=setInterval(()=>{q('elapsed').textContent=((Date.now()-started)/1000).toFixed(0)+' seconds elapsed'},1000)
-  if(!q('wait').open)q('wait').showModal()
+  openDialog(q('wait'))
  }else q('wait').close()
 }
 function save(){
@@ -229,7 +236,7 @@ function request(action,extra={}){
  if(busy)return
  const msg={init:"Opening Material Studio",project:"Opening project",upload:"Loading texture",mask:"Loading mask",
    extract:"Generating PBR maps",suggest:"Starting AI review",export:"Preparing export",benchmark:"Preparing study",
-   approve:"Saving approved example",reference:"Updating example library"}[action]
+   approve:"Saving approved example",reference:"Updating example library",renderSaved:"Rendering saved settings"}[action]
  if(msg){
   picking=['upload','mask'].includes(action)
   if(!picking)finishTrace()
@@ -242,12 +249,23 @@ function request(action,extra={}){
  }
  bridge.request(JSON.stringify({action,project:proj,...extra}))
 }
+let deferredPreview=false
+document.addEventListener('close',()=>{
+ if(deferredPreview&&!document.querySelector('dialog[open]')){
+  deferredPreview=false
+  if(page==='edit')updateStage()
+ }
+},true)
 function updateStage(){
  updateTrace()
  all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)))
  if(!pending){
   pending=true;requestAnimationFrame(()=>{
-   pending=false;if(proj&&page==='edit')preview.draw({...proj,view},(pendingEdit||current()).v,map,frames,divider())
+   pending=false
+   if(!proj||page!=='edit')return
+   // A completed job can open its result before this frame. Draw once on return.
+   deferredPreview=!!document.querySelector('dialog[open]')
+   if(!deferredPreview)preview.draw({...proj,view},(pendingEdit||current()).v,map,frames,divider())
   })
  }
 }
@@ -314,24 +332,33 @@ const num=x=>x==null?'—':x.toLocaleString()
 const keys=['roughness','metalness','normal_strength','color_gain','height','coat_weight','coat_roughness']
 const fieldTitle=k=>names[keys.indexOf(k)]||k
 function showPass(r,item){
- q('passname').textContent='Pass '+item.pass+(r.selected_pass===item.pass?' · Selected':'')
+ q('passname').textContent=item.pass?'Pass '+item.pass+(r.selected_pass===item.pass?' · Selected':''):'All shader notes · Rendered material'
  q('passimage').hidden=!item.image
  if(item.image)q('passimage').src=item.image
  const el=q('passdetails');el.replaceChildren()
- const cues=Object.entries(item.checks||{})
- if(cues.length)paragraph(el,cues.map(([name,ok])=>name+' · '+(ok?'met':'missed')).join('   /   '))
+ if(item.unmet?.length)paragraph(el,'Excluded by required settings · '+item.unmet.map(fieldTitle).join(', '),'notice')
+ if(item.surface_conflict)paragraph(el,item.surface_conflict,'notice')
  if(item.scores){
   const m=item.scores
-  paragraph(el,'Qwen scores out of 5 · Request '+m.adherence+' · Plausibility '+m.plausibility+' · Detail '+m.detail)
+  const score=detailBox(el,'Qwen visual score · '+Number(item.points)+'/20')
+  if(item.judgments?.length===2)paragraph(score,'Average of two image orders','muted')
+  table(score,[['Matches your request',m.adherence+'/5 × 2'],['Physical realism',m.plausibility+'/5'],['Texture detail',m.detail+'/5']])
+  for(const [i,v] of (item.judgments||[]).entries()){
+   paragraph(score,'Order '+(i+1)+' · '+v.candidate+' · '+(2*v.adherence+v.plausibility+v.detail)+'/20')
+   paragraph(score,v.evidence,'muted')
+  }
  }
+ if(item.baked_means)paragraph(el,'Rendered map averages · Metalness '+item.baked_means.metalness.toFixed(3)+' · Roughness '+item.baked_means.roughness.toFixed(3),'muted')
+ const cues=Object.entries(item.checks||{})
+ if(cues.length)paragraph(el,'Finish checks · '+cues.map(([name,ok])=>name+' ('+(ok?'met':'missed')+')').join(', '))
  if(item.observation)paragraph(el,item.observation,'muted')
  table(el,keys.map((k,i)=>[names[i],item.material[k].toFixed(2)]))
  q('usepass').onclick=()=>{
   const v=keys.map((key,i)=>proj.lock[i]?current().v[i]:item.material[key])
   q('inspect').close();page='edit';pane='props';map=-1;view='edited'
-  commit({p:current().p,v,base:[...v],ai:true,title:'Restored pass '+item.pass,job:r.id,prompt:r.request})
+  commit({p:current().p,v,base:[...v],ai:true,title:item.pass?'Restored pass '+item.pass:'Restored All shader notes',job:r.id,prompt:r.request})
  }
- q('inspect').showModal()
+ openDialog(q('inspect'))
 }
 q('closepass').onclick=()=>q('inspect').close()
 function passes(r){
@@ -349,18 +376,34 @@ function passes(r){
   }
   title.textContent='Pass '+item.pass+(chosen?' · Selected':'')
   b.append(title)
-  const tag=document.createElement('span');tag.className='muted'
   const checks=Object.values(item.checks||{})
-  tag.textContent=[checks.length?checks.filter(Boolean).length+'/'+checks.length+' checks':'',
-    item.points!=null?'Qwen '+item.points+'/20':'View settings'].filter(Boolean).join(' · ')
-  b.append(tag);b.onclick=()=>showPass(r,item)
+  const tag=document.createElement('span')
+  tag.className='muted'
+  tag.textContent=item.points!=null?'Qwen visual score · '+item.points+'/20':'View settings'
+  b.append(tag)
+  if(item.unmet?.length||checks.length){
+   const note=document.createElement('span')
+   note.className='muted'
+   note.textContent=item.unmet?.length?'Excluded by constraints':'Finish checks · '+checks.filter(Boolean).length+'/'+checks.length
+   b.append(note)
+  }
+  b.onclick=()=>showPass(r,item)
   group.append(b)
  }
  el.append(group)
+ const pick=r.passes.find(item=>item.pass===r.current_recommendation)
+ if(pick){
+  const box=document.createElement('div'),open=document.createElement('button')
+  box.className='bt wrap'
+  paragraph(box,'Current scoring favors Pass '+pick.pass+' ('+pick.points+'/20). The saved selection is unchanged.')
+  open.textContent='Inspect Pass '+pick.pass
+  open.onclick=()=>showPass(r,pick)
+  box.append(open);el.append(box)
+ }
  const kept=r.passes.find(item=>item.pass===r.selected_pass)
  const matched=Object.entries(kept?.checks||{}).filter(([,ok])=>ok).map(([key])=>key)
- if(kept&&matched.length)paragraph(el,'Pass '+kept.pass+' matched '+matched.join(', ')+'.')
  paragraph(el,[r.selection_reason,r.stop_reason].filter(Boolean).join(' · '),'muted')
+ if(kept&&matched.length)paragraph(el,'Pass '+kept.pass+' matched '+matched.join(', ')+'.','muted')
  if(r.tie_break){
   const t=r.tie_break, box=detailBox(el,'How the tie was checked')
   paragraph(box,'Tied passes · '+t.candidates.join(', '))
@@ -377,7 +420,9 @@ function passes(r){
  }
  if(r.comparison_note){
   const d=detailBox(el,'Qwen assessment')
-  paragraph(d,'These automatic scores can disagree with the finish checks. Inspect the renders before approving.','muted')
+  paragraph(d,'Qwen rates each render out of 20. Matching your request counts twice. Physical realism and texture detail each count once. Open a pass for its score breakdown.','muted')
+  if(r.comparison_warning)paragraph(d,r.comparison_warning,'notice')
+  else if(kept?.judgments?.length===2)paragraph(d,'Scores are averaged across both image orders.')
   paragraph(d,r.comparison_note)
  }
  if(r.comparison_error)paragraph(el,r.comparison_error)
@@ -452,8 +497,11 @@ function viewRun(){
  metrics.append(group)
  chordChart(metrics,r)
  q('runheading').textContent=r.label
- const help={B1:'A single suggestion from Qwen.',B2:'Qwen used retrieved references for one suggestion.',B3:'Qwen checked the render and kept the last distinct pass.',B4:'Qwen reviewed the render. Request checks and visual scores guide the selection.',ALL:'Qwen received the full shader guide.'}
- q('runstatus').textContent=r.review_error?'Partial review':r.status
+ const help={B1:'A single suggestion from Qwen.',B2:'Qwen used retrieved references for one suggestion.',B3:'Qwen checked the render and kept the last distinct pass.',
+  B4:r.workflow_version>=7?'Qwen checks the rendered maps and rates eligible passes in two image orders. The highest average wins. Finish checks break ties.':
+   r.workflow_version===6?'Your locks and required settings come first. The highest Qwen visual score wins among eligible passes. Finish checks break ties.':'Earlier workflow · Finish checks took priority over Qwen visual scores.',
+  ALL:'Qwen received the full shader guide.'}
+ q('runstatus').textContent=r.preview_error?'Settings saved · preview unavailable':r.review_error?'Partial review':r.status
  const desc=q('runtext'),diff=q('changetable')
  if(help[r.method])paragraph(desc,help[r.method],'muted')
  if(r.request)paragraph(desc,r.request,'quote')
@@ -462,6 +510,20 @@ function viewRun(){
  if(r.observation)paragraph(desc,r.observation,'lab-note')
  if(r.comparison_image&&!r.passes?.length){
   const img=new Image();img.alt='Original and edited material';img.src=r.comparison_image;img.className='full gap';desc.append(img)
+  if(r.method==='ALL'&&r.material_image){
+   const inspect=document.createElement('button')
+   inspect.className='small gap';inspect.textContent='Inspect rendered material'
+   inspect.onclick=()=>showPass(r,{image:r.material_image,material:r.material,observation:r.observation})
+   desc.append(inspect)
+   paragraph(desc,'One Cycles comparison · No AI visual review'+(r.preview.startsWith('saved-preview/')?' · Rendered after the original run':''),'muted gap')
+  }
+ }else if(active&&r.method==='ALL'&&r.action==='suggest'&&r.material&&!r.comparison_image){
+  paragraph(desc,r.preview_error?'Cycles could not render this edit. '+r.preview_error:'This run has saved settings but no comparison image.','notice')
+  const retry=document.createElement('button')
+  retry.className='small gap';retry.textContent='Render saved settings'
+  retry.onclick=()=>request('renderSaved',{job:r.id})
+  desc.append(retry)
+  paragraph(desc,'Uses the saved scene and material without calling Qwen again.','muted gap')
  }
  if(r.action==='extract'){
   paragraph(desc,'CHORD estimated the base color, normal, roughness and metalness maps.','lab-note')
@@ -491,7 +553,7 @@ function viewRun(){
   table(d,[['Source map','10th percentile','Median','90th percentile'],['Roughness',...data.roughness],['Metalness',...data.metalness]])
   for(const [i,turn] of r.calls.entries()){
    if(turn.finish_conflict)paragraph(d,'Call '+(i+1)+' · Requested a correction. '+turn.finish_conflict,'muted')
-   else if(turn.decision?.coverage)paragraph(d,'Call '+(i+1)+' · '+turn.decision.coverage+' · '+turn.decision.observation)
+   else if(turn.verified_coverage||turn.decision?.coverage)paragraph(d,'Call '+(i+1)+' · '+(turn.verified_coverage||turn.decision.coverage)+' · '+turn.decision.observation)
   }
  }
  const changes=r.calls.flatMap((turn,i)=>[
@@ -509,6 +571,8 @@ function viewRun(){
   paragraph(d,[r.guidance.category,...r.guidance.intents].join(' · '),'muted')
   if(r.selection)paragraph(d,'Qwen chose '+(r.retrieved||[]).length+' of '+r.selection.catalog_size+' shader notes.','muted')
   const area=r.guidance.metal_request?.area_target
+  const surface=r.guidance.metal_request
+  if(surface?.evidence)paragraph(d,'Qwen read “'+surface.evidence+'” as '+surface.finish+'.')
   if(area)paragraph(d,'Qwen read “'+area.quote+'” as '+(area.exposed_share*100).toFixed(1)+'% exposed metal.')
  }
  if(r.eligible_examples!=null){
@@ -534,9 +598,10 @@ function viewRun(){
   }
  }
  const d=detailBox(q('timing'),'Stage timings')
-  const stageName=s=>({chord:'CHORD maps',bake:'Export maps',retrieval:'Reference search',qwen_plan:'AI plan',qwen_compare:'Compare renders',tie_measure:'Check tied settings',qwen_tie_break:'Visual tie check',blender:'Blender export'}[s]||
+  const stageName=s=>({chord:'CHORD maps',bake:'Export maps',retrieval:'Reference search',qwen_plan:'AI plan',qwen_compare:'Compare renders',tie_measure:'Check tied settings',qwen_tie_break:'Visual tie check',blender:'Blender export',cycles_preview:'Cycles comparison'}[s]||
     (s.startsWith('blender_')?'Render pass '+(Number(s.slice(8))+1):s.replace('qwen_review_','AI review ').replaceAll('_',' ')))
- table(d,r.stages.map(t=>[stageName(t.name),t.seconds==null?'—':t.seconds+' s']))
+ if(r.stages?.length)table(d,r.stages.map(t=>[stageName(t.name),t.seconds==null?'—':t.seconds+' s']))
+ else paragraph(d,'No stage timings were recorded for this run.','muted')
  if(r.user_wait_s)paragraph(d,num(r.user_wait_s)+' s spent editing the plan, excluded from total time.','muted')
  if(r.calls?.length)table(d,r.calls.map(c=>[c.phase,num(c.input_tokens)+' in / '+num(c.output_tokens)+' out']))
 }
@@ -717,6 +782,13 @@ async function receive(raw){
  const data=JSON.parse(raw)
  if(data.cancelled){working('');updateStage();return}
  const action=data.action
+ if(action==='renderSaved'){
+  working('')
+  runs=data.jobs;selected=runs.find(r=>r.id===data.job)
+  viewRun()
+  message('Comparison saved · Original run measurements unchanged')
+  return
+ }
  if(action==='refresh'){
   runs=data.jobs;selected=runs[0]
   q('runtime').textContent='Local tokens  /  '+projectTokens()
@@ -760,11 +832,13 @@ async function receive(raw){
   q('resulttitle').textContent=action==='export'?'Export complete':'AI suggestion applied'
   q('render').hidden=!data.comparison
   if(data.comparison)q('render').src=data.comparison
-  const summary=r.selected_pass?'Selected pass '+r.selected_pass+' of '+r.passes.length+(r.comparison_error?' · Comparison fallback':''):''
+  const summary=r.preview_error?'Settings saved. Cycles could not render the comparison. Open Lab to retry without extra Qwen tokens.':
+   r.method==='ALL'?'One Cycles comparison · No AI visual review':
+   r.selected_pass?'Selected pass '+r.selected_pass+' of '+r.passes.length+(r.comparison_error?' · Comparison fallback':''):''
   const checks=[...(r.guidance?.warnings||[]),r.review_error?'Review interrupted. Kept a validated pass. See Lab for details.':''].join(' ')
   q('choice').textContent=[summary,checks,r.observation,action==='export'?'Saved in data/runs/'+r.id+'/export':num(r.token_usage.total_tokens)+' Qwen tokens · '+r.revisions+' revisions',r.elapsed_s.toFixed(1)+' s'].filter(Boolean).join('  /  ')
   q('result').querySelector('[data-open=scene]').hidden=!r.include?.[0]
-  q('result').showModal()
+  openDialog(q('result'))
  }else if(action==='approve'){message('Approved example saved locally')}
  else if(action==='reference'){message('Updated example retrieval preferences')}
  else if(action==='mask'){message('Metalness mask loaded')}
@@ -791,9 +865,9 @@ new QWebChannel(qt.webChannelTransport,function(channel){
  })
  bridge.proposal.connect(raw=>{try{showProposal(raw)}catch(e){bridge.decide('{"action":"cancel"}');failure(e)}})
  bridge.frame.connect(raw=>traceResult(raw).catch(e=>{finishTrace();failure(e)}))
- studyPanel.connect(bridge,request,s=>study=s,box)
+ studyPanel.connect(bridge,request,s=>study=s,box,openDialog)
  checkGPU()
- setInterval(()=>{if(!document.hidden&&page==='edit'&&!busy)checkGPU()},8000)
+ setInterval(()=>{if(!document.hidden&&page==='edit'&&!busy&&!document.querySelector('dialog[open]'))checkGPU()},8000)
  bridge.failed.connect(failure)
  bridge.result.connect(raw=>receive(raw).catch(failure))
  request('init')

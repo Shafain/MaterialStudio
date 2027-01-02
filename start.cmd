@@ -10,6 +10,6 @@ if not exist ".venv\Scripts\python.exe" (
 if errorlevel 1 (
   echo The editor could not start. See the error above or run setup.cmd.
   pause
-  exit /b 1
+  exit /b 1 
 )
 exit /b 0

@@ -1,6 +1,6 @@
 # How Material Studio selects shader guidance
 
-**Option A · Local LLM application · One student · Workflow 5**
+**Option A · Local LLM application · One student · Workflow 7**
 
 > I give the app a texture and describe the result I want. CHORD estimates the starting maps. Qwen examines the image and the request, chooses relevant shader notes and proposes seven editable controls. I can correct the proposal before Blender renders it. The visual modes can inspect the Cycles preview and revise the material up to twice.
 
@@ -18,7 +18,7 @@ Nomic Embed Text still provides semantic search. Its ordering determines which e
 | Second model call | Qwen reads the complete text of its initial notes plus the first 12 semantic candidates, with duplicates removed. It selects up to three notes. Empty selections are valid. | `select_notes` and `selection.full_text_candidates` |
 | Planning | Qwen sees the original prompt, source texture, selected text, compact example settings, map statistics, current values and constraints. It proposes a structured `apply_material` call. | [engine.py](engine.py), `decision` |
 | Confirmation | The editor shows the interpretation, proposed values, references and warnings. Changing the category or excluding an example requests a new proposal. | **Review the proposed edit → Shader notes and examples** |
-| Visual review | B3 and B4 inspect Cycles previews. Qwen can accept the current result or propose further edits. B3 keeps the last distinct result. B4 uses the [documented pass comparison](README.md#ai-pipeline). | **Lab → Run details** |
+| Visual review | B3 and B4 inspect Cycles previews. B3 keeps the last distinct result. B4 selects the highest average Qwen visual score among eligible passes, with the images presented in two orders. Finish checks [break ties](README.md#ai-pipeline). | **Lab → Run details** |
 
 **Single pass** counts material proposals. B2 normally uses three Qwen calls. B1 skips reference selection, while ALL sends all 124 notes in a larger context. These comparison modes retain the simpler prompt parser. B0 is the scripted study control. The two added Qwen calls increase latency and token use. They are included in `data/token_calls.csv` and the retrieval stage time. Nomic tokens are counted separately.
 
@@ -37,6 +37,8 @@ Nomic Embed Text still provides semantic search. Its ordering determines which e
 For background on shader controls see the [Blender Principled BSDF reference](https://docs.blender.org/manual/en/4.5/render/shader_nodes/shader/principled.html). The [Adobe PBR Guide](https://www.adobe.com/learn/substance-3d-designer/web/the-pbr-guide-part-2) discusses metallic surfaces and coverage. The guide in this project adapts these concepts to the editor's available controls.
 
 ## Measuring request matching
+
+The results below were recorded with workflow 5. Workflow 6 changed B4 render selection. Workflow 7 adds a text-only check for editable metal finishes in B4 and verifies candidate IDs and metalness across two scoring orders. The text retrieval and B2 checks below do not measure the quality of B4 visual judgments.
 
 Three agents defined separate tests and ran the local models. The prompts and acceptance criteria were fixed before their first runs. Those runs exposed errors in rejected finishes, partial coverage and preservation. We used these findings during development, then repeated the same checks. **The final figures are regression checks.** They do not estimate generalization, human preference, or how accurately a finished render resembles a reference photograph.
 

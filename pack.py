@@ -5,9 +5,9 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT=Path(__file__).resolve().parent
 PUBLIC=[
     ".gitignore","README.md","RAG.md","requirements.txt","rules.json","tasks.json",
-    "setup.cmd","start.cmd","app.py","advisor.py","benchmark.py",
+    "setup.cmd","start.cmd","start-software-ui.cmd","app.py","advisor.py","benchmark.py",
     "comparison.py","engine.py","extract.py","geometry.py","live.py","materials.py",
-    "study_report.py","check_scenes.py","check_retrieval.py","check_intent.py","intent_cases.json","fresh_cases.json",
+    "study_report.py","check_scenes.py","check_dialogs.py","check_retrieval.py","check_intent.py","intent_cases.json","fresh_cases.json",
     "pack.py","pipeline.py","projects.py","render.py","runtime.py","test_studio.py",
     "guidance.py","references.py","workflows.py","usage.py","cycles_preview.py","cycles_worker.py",
     ".vscode/tasks.json",".vscode/launch.json",".vscode/settings.json",
