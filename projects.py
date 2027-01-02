@@ -140,7 +140,7 @@ def new_project(path):
     prepare_input(path, folder / "source.png")
     # Retain the original input unmodified. No external paths are needed to reopen a project.
     shutil.copyfile(path, folder / ("original"+path.suffix.lower()))
-    v = [.52, 0, 1, 1, .12, 0, .2]
+    v = chord_surface(.52, 0).array()
     p = Project(id=key, file=path.name, name=path.stem[:140], metal="mask",
                 stack=[Version(p=-1, v=v, base=v, title="Imported texture")])
     p.save()
@@ -245,6 +245,11 @@ def scaled_size(src, side):
     return tuple(max(1, int(round(dim*factor))) for dim in src)
 
 
+def chord_surface(rough, metal):
+    """Display raw map means, keep unit gains and disable extra relief and coating."""
+    return Surface.values([rough,metal,1,1,0,0,.2])
+
+
 def bake(p, mat, folder, side):
     """Non-destructive editing. Always start from the same maps, including on review passes."""
     raw = p.raw
@@ -259,6 +264,20 @@ def bake(p, mat, folder, side):
             raise ValueError("Map contains invalid data: " + ch)
         maximum = 65535 if bits==16 else 255
         Image.fromarray(np.rint(np.clip(values,0,1)*maximum).astype("uint16" if bits==16 else "uint8")).save(folder/(ch+".png"))
+    # Preserve the four CHORD channels exactly at the requested resolution. This
+    # also applies when an unmodified baseline is restored and exported later.
+    if (mat.height == 0 and p.rough == "detail" and p.metal == "mask"
+            and mat == chord_surface(*raw_means(raw))):
+        means = {}
+        for key in CHANNELS:
+            mode = "L" if key in ("roughness","metalness") else "RGB"
+            values = read(raw/(key+".png"),mode)
+            save(key,values)
+            if mode == "L":
+                means[key+"_mean"] = float(values.mean())
+        # Keep the five-map export format. CHORD supplies no separate height.
+        save("height",np.zeros(size[::-1],np.float32),16)
+        return {"pixels":list(size), "chord_only":True, **means}
     color = read(raw/"basecolor.png", "RGB")
     linear = np.where(color<=.04045, color/12.92, ((color+.055)/1.055)**2.4)
     linear = np.clip(linear*mat.color_gain, 0, 1)

@@ -1,6 +1,6 @@
 # How Material Studio selects shader guidance
 
-**Option A · Local LLM application · One student · Workflow 7**
+**Option A · Local LLM application · One student · Workflow 10**
 
 > I give the app a texture and describe the result I want. CHORD estimates the starting maps. Qwen examines the image and the request, chooses relevant shader notes and proposes seven editable controls. I can correct the proposal before Blender renders it. The visual modes can inspect the Cycles preview and revise the material up to twice.
 
@@ -16,13 +16,19 @@ Nomic Embed Text still provides semantic search. Its ordering determines which e
 | Retrieval | Nomic embeds the original prompt. FAISS compares normalized vectors against note topics with text and approved example captions with categories. The cache stores document vectors by model and content. | [references.py](references.py), `vector_scores` |
 | First model call | Qwen sees the original request, a source thumbnail if available, preset and locks, every note topic, and up to 12 eligible example captions. It describes the desired result, identifies the material and finish, and proposes up to three note IDs and two example IDs. | `retrieve` in the run log |
 | Second model call | Qwen reads the complete text of its initial notes plus the first 12 semantic candidates, with duplicates removed. It selects up to three notes. Empty selections are valid. | `select_notes` and `selection.full_text_candidates` |
-| Planning | Qwen sees the original prompt, source texture, selected text, compact example settings, map statistics, current values and constraints. It proposes a structured `apply_material` call. | [engine.py](engine.py), `decision` |
+| Planning | Qwen sees the original prompt, source texture, selected text, compact example settings, CHORD starting values and constraints. It proposes a structured `apply_material` call. | [engine.py](engine.py), `decision` |
 | Confirmation | The editor shows the interpretation, proposed values, references and warnings. Changing the category or excluding an example requests a new proposal. | **Review the proposed edit → Shader notes and examples** |
-| Visual review | B3 and B4 inspect Cycles previews. B3 keeps the last distinct result. B4 selects the highest average Qwen visual score among eligible passes, with the images presented in two orders. Finish checks [break ties](README.md#ai-pipeline). | **Lab → Run details** |
+| Visual review | B3 and B4 inspect Cycles previews. B3 keeps the last distinct result. B4 averages Qwen scores across two image orders. Workflow 9 can test an intermediate roughness and asks Qwen to [compare tied finishes](README.md#ai-pipeline) against the prompt. | **Lab → Run details** |
 
-**Single pass** counts material proposals. B2 normally uses three Qwen calls. B1 skips reference selection, while ALL sends all 124 notes in a larger context. These comparison modes retain the simpler prompt parser. B0 is the scripted study control. The two added Qwen calls increase latency and token use. They are included in `data/token_calls.csv` and the retrieval stage time. Nomic tokens are counted separately.
+**Single pass** counts material proposals. B2 normally uses three Qwen calls. B1 skips reference selection, while ALL sends all 124 notes in a larger context. The editor renders one comparison after approval in all three modes. That render adds no model tokens. The reference selection calls in B2 are included in `data/token_calls.csv` and the retrieval stage time. Nomic tokens are counted separately.
+
+**B0** since workflow 8 renders the four CHORD maps directly without using the text prompt, Qwen or retrieval. It provides an image-only baseline. The original study used a scripted preset for B0, so those archived results describe a different baseline.
 
 ### What remains deterministic
+
+- Every workflow starts with the original CHORD estimates and neutral controls. Each plan uses the same baseline for the same texture, independent of previous suggestions and presets. Explicit locks still constrain the plan. A review within the same run uses the latest rendered candidate.
+
+- B4 can calculate a midpoint for two tied candidates that differ only in roughness. Qwen evaluates the new render with the other two. If the visual comparison remains tied, Lab identifies the fallback. The application no longer chooses based on similarity to the input texture.
 
 - Only approved, enabled examples rated at least 4/5 qualify. Study runs freeze the library and exclude held-out inputs. The editor can exclude an example for a single request. Only the first 180 characters of each candidate caption appear during selection.
 - The app checks generated identifiers and prevents duplicates. A malformed reply gets one repair attempt. A failed selector stops planning and reports an error. The app never silently substitutes the top cosine matches.
@@ -109,7 +115,7 @@ The [80-trial study](results/study.md) used workflow 3, eight inputs, five workf
 
 The following record explains older Lab logs. The weighted ranking in this example was retired in version 5.
 
-The request was “make it look like wall from the steel”. The source image was a dark, worn surface. The editor started at metalness 0.51 and roughness 0.28. CHORD's original metalness map was uniformly black. Its estimated metalness was 0.00. Those numbers answer different questions. One describes the current edit and the other describes the original estimate.
+This example predates workflow 10. The request was “make it look like wall from the steel”. The source image was a dark, worn surface. The editor started at metalness 0.51 and roughness 0.28. CHORD's original metalness map was uniformly black. A new run on this texture now starts at CHORD's estimated metalness of 0.00.
 
 1. [guidance.py](guidance.py) identified steel as the desired material. The prompt gave no numerical target, so metalness stayed open.
 2. [references.py](references.py) searched the local library. The `unpainted-metal` note scored **0.8851**. The text similarity was 0.8085, the finish matched and the category matched. Filters left only that note in this case. This score ranks relevance. It is neither metalness nor a probability.

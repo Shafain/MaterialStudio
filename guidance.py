@@ -210,7 +210,7 @@ def enforce(surface, guidance):
 
 
 def finish_checks(surface, guidance):
-    """Soft indicators are tie-breakers, never grounds to overwrite a user control."""
+    """Show slider checks as diagnostics. They cannot override a visual score."""
     tags = guidance["intents"]
     outcomes = {}
     if "wet" in tags:

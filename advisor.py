@@ -77,9 +77,13 @@ def encode_image(path, limit):
     with Image.open(path) as image:
         rgb = image.convert("RGB")
         rgb.thumbnail(limit, Image.Resampling.LANCZOS)
-        tmp = io.BytesIO()
-        rgb.save(tmp, format="JPEG", quality=93)
-        return base64.b64encode(tmp.getvalue()).decode("ascii")
+        return encode_rgb(rgb)
+
+
+def encode_rgb(rgb):
+    tmp = io.BytesIO()
+    rgb.save(tmp, format="JPEG", quality=93)
+    return base64.b64encode(tmp.getvalue()).decode("ascii")
 
 
 class FinishConflict(ValueError):

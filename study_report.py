@@ -126,6 +126,7 @@ def report(folder,output):
     state=load(folder/"state.json")
     require(state["status"]=="complete","Finish the study before generating a report.")
     summary=load(folder/"summary.json")
+    raw_b0=summary.get("B0",{}).get("workflow")=="B0 · CHORD only"
     require(all(not r["pending"] for r in summary.values()),"Pending trials remain")
     rows,paths,observed=read_verified(folder,state["profile"])
     for method, group in summary.items():
@@ -157,7 +158,8 @@ def report(folder,output):
         "|---|---:|---:|---:|---:|---:|---:|---:|"
     ]
     for k,r in summary.items():
-        lines.append(f"| {k} · {METHODS[k]} | {r['valid_exports']} / {r['planned']} | {show(r['median_success_s'])} | "
+        label="CHORD only" if k=="B0" and raw_b0 else METHODS[k]
+        lines.append(f"| {k} · {label} | {r['valid_exports']} / {r['planned']} | {show(r['median_success_s'])} | "
                      f"{show(r['median_qwen_tokens_per_success'])} | {show(r['median_embedding_tokens_per_success'])} | "
                      f"{show(r['median_chord_tokens_per_success'])} | {show(r['highest_device_mib'])} | {r['corrections']} |")
     lines += ["","Revisions count extra rendered passes across all valid trials. Qwen totals include input and output for planning, review, comparison and retries. Nomic retrieval is counted separately. A dash means no measurement was available.",
@@ -202,7 +204,8 @@ def report(folder,output):
     lines+=["","## Protocol and limitations","",
             "- Eight held-out material requests from the local CHORD example set. Two repetitions per method use starting seeds 42 and 43. The Qwen seed increments for each call. The order was shuffled with seed 2026.",
             "- Each trial estimates fresh maps using Ubisoft CHORD, edits a sphere and exports a matching original and edited view. No manual plan edits are used in the study.",
-            "- B0 applies fixed rules. B1 asks Qwen once. B2 adds relevant references. B3 reviews up to two revisions and keeps the last distinct pass. B4 chooses a pass using request checks and visual scores. ALL sends the entire note set without retrieval.",
+            "- "+(("B0 uses CHORD maps without prompt edits. " if raw_b0 else "B0 applies fixed rules. ") if "B0" in summary else "")+
+            "B1 asks Qwen once. B2 adds relevant references. B3 reviews up to two revisions and keeps the last distinct pass. B4 chooses a pass using request checks and visual scores. ALL sends the entire note set without retrieval.",
             f"- The frozen reference set contains {len(previous['rules'])} shader notes and {len(previous['examples'])} approved examples. Reference preparation used {show(prep['elapsed_s'],3)} s and {show(prep['embedding_input_tokens'],0)} embedding tokens outside the timed trials.",
             f"- Resuming the study required {len(resumes)} additional setup checks and took {show(sum(x['elapsed_s'] for x in resumes),3)} s in total. The measured trial times exclude time spent paused.",
             f"- {hardware['gpu']} with {hardware['total_mib']:,} MiB. Device memory was sampled every 100 ms and includes other applications. Blender {render['blender']} used {render['backend']} with {render['samples']} samples per final view.",

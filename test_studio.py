@@ -1,5 +1,7 @@
 """Run with python -m unittest -v. No model or Blender processes are required."""
+import base64
 import csv
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -488,7 +490,8 @@ class StudioTests(unittest.TestCase):
                      seed=41+i,sha256=ps.sha256(path)) for i in (1,2)]
         snapshot=dict(rules=[{"text":"Original frozen rule"}],examples=[])
         done=[]
-        def fake_run(file,request,method,*,out,seed,snapshot,progress):
+        def fake_run(file,request,method,*,out,seed,snapshot,progress,legacy_b0=False):
+            self.assertFalse(legacy_b0)
             self.assertEqual(snapshot["rules"][0]["text"],"Original frozen rule")
             done.append(seed)
             job=out/"job"
@@ -770,14 +773,17 @@ class StudioTests(unittest.TestCase):
         def fake_render(run,p,mat,out):
             out.mkdir()
             preview=out/"preview.png"
-            preview.write_bytes(b"test")
+            Image.new("L",(80,80),round(255*mat.roughness)).save(preview)
             (out/"comparison.png").write_bytes(b"pair")
             return preview
         with patch.object(advisor,"ensure_models",return_value={}),patch.object(advisor,"await_unload"), \
              patch.object(references,"vector_scores",side_effect=lambda q,docs,r:[.8]*len(docs)), \
              patch.object(advisor,"api",side_effect=fake_chat) as chat,patch.object(advisor,"encode_image",side_effect=lambda path,size:str(path)), \
              patch.object(engine,"render",side_effect=fake_render),patch.object(engine,"bake"):
-            path=engine.run_job("suggest",p,{},lambda _:None)
+            def confirm(plan):
+                self.assertEqual(plan["workflow"],mode+" · "+workflows.CHOICES[mode][0])
+                return dict(action="apply", material=plan["proposed"])
+            path=engine.run_job("suggest",p,{},lambda _:None,confirm)
         info=load(path/"metrics.json")
         self.assertEqual(p.surface.metalness,0)
         self.assertEqual(p.surface.color_gain,.95)
@@ -789,12 +795,159 @@ class StudioTests(unittest.TestCase):
     def test_single_pass_variants(self):
         for mode,count in [("B1",0),("B2",3),("ALL",len(load(advisor.RULES)))]:
             info=self.run_ai(mode)
+            self.assertEqual(info["method"],mode)
             self.assertEqual(len(info["retrieved"]),count)
             self.assertEqual(info["rag"],mode=="B2")
             self.assertEqual(len(info["turns"]),3 if mode=="B2" else 1)
             self.assertFalse(info.get("passes"))
-            self.assertEqual(info.get("preview"),"pass-0/comparison.png" if mode=="ALL" else None)
+            self.assertEqual(info.get("preview"),"pass-0/comparison.png")
+            self.assertEqual([s["name"] for s in info["stages"]].count("cycles_preview"),1)
             self.assertEqual(info["feedback_limit"],0)
+
+    def test_consecutive_workflows_all_start_at_the_same_chord_surface(self):
+        p=self.p
+        p.prompt="Give the stone a softer sheen."
+        p.stack[0].v=[.25,1,1.1,1.2,.12,.35,.2]
+        p.stack[0].job="previous-edit"
+        original=p.stack[0].model_copy(deep=True)
+        start=ps.chord_surface(.47,.0015).model_dump()
+        edited=dict(start,roughness=.25,metalness=1.,normal_strength=1.1,color_gain=1.2,height=.12,coat_weight=.35)
+        def references_for(scene,report,data):
+            self.assertEqual(scene.surface.model_dump(),start)
+            self.assertEqual(scene.stack[scene.at].p,-1)
+            report["guidance"]=guidance.requirements(scene,report["preset"])
+        def model(endpoint,payload):
+            message=payload["messages"][1]
+            fields=json.loads(message["content"].splitlines()[0])
+            first=len(message["images"])==1
+            self.assertEqual(fields["preset"],"CHORD estimate")
+            self.assertEqual(fields["starting"],start)
+            self.assertEqual(fields["current"],start if first else edited)
+            self.assertEqual(fields["CHORD_means"],dict(roughness=.47,metalness=.0015))
+            return self.model_response(dict(tool="apply_material" if first else "accept_preview",
+                                            material=edited,observation="Test material."))
+        def confirm(plan):
+            self.assertEqual(plan["initial"],start)
+            self.assertEqual(plan["proposed"],edited)
+            return dict(action="apply",material=plan["proposed"])
+        def draw(run,scene,mat,out):
+            out.mkdir()
+            (out/"comparison.png").write_bytes(b"test")
+            return out/"preview.png"
+        with patch.object(engine,"raw_means",return_value=(.47,.0015)),patch.object(engine,"bake"), \
+             patch.object(engine,"render",side_effect=draw),patch.object(advisor,"encode_image",return_value="test"), \
+             patch.object(advisor,"ensure_models",return_value={}),patch.object(advisor,"await_unload"), \
+             patch.object(references,"retrieve",side_effect=references_for),patch.object(advisor,"api",side_effect=model):
+            for mode in ("B4","B0","B1","B2","B3","ALL","B1"):
+                with self.subTest(mode=mode):
+                    p.mode=mode
+                    prior=p.at
+                    job=engine.run_job("suggest",p,{},lambda _:None,confirm)
+                    info=load(job/"metrics.json")
+                    self.assertEqual(info["initial"],start)
+                    self.assertEqual(info["origin_job"],"")
+                    self.assertEqual(info["start_source"],"chord")
+                    self.assertEqual(info["material"],start if mode=="B0" else edited)
+                    self.assertEqual(p.at,prior+(mode!="B0"))
+                    self.assertEqual(p.stack[0],original)
+                    self.assertEqual(p.surface.model_dump(),edited)
+                    self.assertEqual(engine.recent(p.id)[0]["initial"],start)
+        self.assertEqual(ps.read_project(p.id).stack,p.stack)
+
+    def test_chord_start_preserves_explicit_locks_and_relative_requests_on_replan(self):
+        p=self.p
+        p.mode="B1"
+        p.prompt="Increase roughness by 10% and keep the current brightness."
+        p.stack[0].v=[.25,.9,1.1,1.2,.12,.35,.2]
+        p.lock[1]=True
+        start=ps.chord_surface(.47,.0015).model_dump()
+        response=self.model_response(dict(tool="apply_material",material=start,observation="Plan."))
+        def confirm(plan):
+            self.assertEqual(plan["initial"],start)
+            self.assertEqual(plan["locked"],{"metalness":.9})
+            self.assertEqual(plan["proposed"],dict(start,roughness=.517,metalness=.9))
+            return dict(action="apply",material=plan["proposed"])
+        def replan(plan):
+            confirm(plan)
+            if plan["guidance"]["category"]!="Fabric":
+                return dict(action="replan",category="Fabric")
+            return dict(action="cancel")
+        before=p.model_dump()
+        with patch.object(engine,"raw_means",return_value=(.47,.0015)),patch.object(engine,"render_once"), \
+             patch.object(advisor,"encode_image",return_value="test"),patch.object(advisor,"ensure_models",return_value={}), \
+             patch.object(advisor,"api",return_value=response),patch.object(advisor,"await_unload"):
+            job=engine.run_job("suggest",p,{},lambda _:None,replan)
+            info=load(job/"metrics.json")
+            self.assertEqual(info["status"],"cancelled")
+            self.assertEqual(len(info["turns"]),2)
+            self.assertEqual(p.model_dump(),before)
+            self.assertEqual(ps.read_project(p.id).model_dump(),before)
+            engine.run_job("suggest",p,{},lambda _:None,confirm)
+            self.assertEqual(p.surface.model_dump(),dict(start,roughness=.517,metalness=.9))
+
+    def test_chord_only_uses_original_maps_and_ignores_prompt_and_locks(self):
+        p=self.p
+        p.mode="B0"
+        p.rough="uniform"
+        p.metal="custom"  # No custom mask is required for the baseline.
+        p.lock=[True]*7
+        expected=ps.chord_surface(*ps.raw_means(p.raw))
+        def check(run,scene,mat,out):
+            self.assertEqual((scene.rough,scene.metal),("detail","mask"))
+            self.assertEqual(mat,expected)
+            for key in ps.CHANNELS:
+                with Image.open(p.raw/(key+".png")) as src, Image.open(out/"maps"/(key+".png")) as result:
+                    resized=src.convert(result.mode).resize(result.size,Image.Resampling.LANCZOS)
+                    np.testing.assert_array_equal(np.asarray(result),np.asarray(resized))
+            with Image.open(out/"maps/height.png") as height:
+                self.assertEqual(height.getextrema(),(0,0))
+            for name in ("preview.png","comparison.png"):
+                (out/name).write_bytes(b"preview")
+        with patch.object(engine,"render",side_effect=check) as render, \
+             patch.object(advisor,"ensure_models",side_effect=AssertionError), \
+             patch.object(advisor,"api",side_effect=AssertionError), \
+             patch.object(references,"retrieve",side_effect=AssertionError), \
+             patch.object(engine,"decision",side_effect=AssertionError):
+            for prompt in ("","Apply a wet varnish and force all metalness to 1"):
+                p.prompt=prompt
+                state=p.model_dump()
+                job=engine.run_job("suggest",p,{},lambda _:None,lambda _:self.fail("Unexpected Qwen plan"))
+                info=load(job/"metrics.json")
+                self.assertEqual(p.model_dump(),state)
+                self.assertEqual(info["material"],expected.model_dump())
+                self.assertEqual(info["request"],"")
+                self.assertFalse(info["turns"])
+                self.assertFalse(info["rag"])
+                self.assertEqual(info["token_usage"]["qwen_calls"],0)
+                self.assertEqual(info["token_usage"]["embedding_input_tokens"],0)
+                self.assertEqual(info["token_usage"]["total_tokens"],0)
+                self.assertEqual(info["preview"],"pass-0/comparison.png")
+            self.assertEqual(render.call_count,2)
+        self.assertEqual(engine.recent(p.id)[0]["label"],"B0 · CHORD only")
+
+    def test_recover_old_single_pass_images_without_inference(self):
+        p=self.p
+        with patch.object(engine,"decision",side_effect=AssertionError), \
+             patch.object(advisor,"ensure_models",side_effect=AssertionError):
+            for mode in ("B1","B2"):
+                info=self.run_ai_record(p,mode)
+                job=engine.JOBS/mode
+                job.mkdir(parents=True)
+                dump(job/"metrics.json",info)
+                def draw(run,scene,material,out):
+                    for name in ("preview.png","comparison.png"):
+                        (out/name).write_bytes(b"image")
+                with patch.object(engine,"render",side_effect=draw):
+                    picture=engine.render_saved_preview(p,job.name,lambda _:None)
+                row=next(r for r in engine.recent(p.id) if r["id"]==mode)
+                self.assertEqual(row["comparison_image"],picture.as_uri())
+                self.assertEqual(load(job/"metrics.json"),info)
+
+    @staticmethod
+    def run_ai_record(p,mode):
+        return dict(method=mode,workflow_version=7,action="suggest",status="complete",project_id=p.id,
+                    input_sha256=ps.sha256(p.source),angle=p.angle,shape=ps.SHAPES[p.shape],
+                    roughness_mode=p.rough,metalness_mode=p.metal,material=p.surface.model_dump())
 
     def test_all_notes_renders_approved_values_once_and_skips_cancel(self):
         p=self.p
@@ -1018,17 +1171,19 @@ class StudioTests(unittest.TestCase):
         passes[1].update(points=19,checks={})
         self.assertIsNone(engine.current_recommendation(saved))
 
-    def test_finish_checks_break_visual_ties_without_another_call(self):
+    def test_prompt_comparison_precedes_finish_checks_in_visual_ties(self):
         run,passes=self.tie_case(3)
         passes[0]["checks"]={"surface detail":False,"sharp highlights":False}
         passes[1]["checks"]={"surface detail":True,"sharp highlights":False}
         passes[2]["checks"]={"surface detail":True,"sharp highlights":True}
         passes[2]["points"]=18
-        chosen,reason=engine.select_render(run,self.p,passes)
-        self.assertEqual(chosen["pass"],2)
-        self.assertIn("tied",reason)
-        self.assertNotIn("tie_break",run.report)
-        self.assertFalse(run.report["turns"])
+        # The first render has fewer checks, but wins both direct comparisons.
+        chosen,requests=self.judge_tie(run,passes,["B","A"])
+        self.assertEqual(chosen,1)
+        self.assertEqual(run.report["tie_break"]["candidates"],[1,2])
+        self.assertEqual(len(requests),2)
+        run.report["workflow_version"]=8
+        self.assertEqual(engine.best_pass(passes,run.report)["pass"],2)
 
     def test_unscored_fallback_uses_finish_checks_and_earliest_pass(self):
         run,passes=self.tie_case(3)
@@ -1049,6 +1204,11 @@ class StudioTests(unittest.TestCase):
         return run, passes
 
     def judge_tie(self, run, passes, replies):
+        for item in passes:
+            path=run.path/item["render"]
+            if not path.is_file():
+                path.parent.mkdir(parents=True,exist_ok=True)
+                Image.new("L",(80,80),item["pass"]*60).save(path)
         answers = iter(replies)
         def vote(endpoint, payload):
             reply = next(answers)
@@ -1069,8 +1229,12 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(token_usage(run.report)["total_tokens"],24)
         self.assertEqual(requests[0]["options"]["seed"],requests[1]["options"]["seed"])
         self.assertNotIn("C",requests[0]["format"]["properties"]["choice"]["enum"])
-        images = [r["messages"][1]["images"] for r in requests]
-        self.assertEqual(images[0][1:],images[1][:0:-1])
+        for request,levels in zip(requests,[(120,60),(60,120)],strict=True):
+            user=request["messages"][1]
+            self.assertEqual(json.loads(user["content"]),dict(request=self.p.prompt,left_to_right=["A","B"]))
+            self.assertEqual(len(user["images"]),1)
+            with Image.open(io.BytesIO(base64.b64decode(user["images"][0]))) as sheet:
+                self.assertEqual([sheet.getpixel((x,90))[0] for x in [40,120]],list(levels))
         run,passes = self.tie_case()
         self.assertEqual(self.judge_tie(run,passes,["A","A"])[0],1)
         self.assertEqual(run.report["tie_break"]["result"],"disagreement")
@@ -1082,7 +1246,21 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(run.report["tie_break"]["result"],"confirmed")
         orders = [v["order"] for v in run.report["tie_break"]["votes"]]
         self.assertTrue(all(a!=b for a,b in zip(*orders)))
-        self.assertEqual([len(r["messages"][1]["images"]) for r in requests],[4,4])
+        self.assertEqual([len(r["messages"][1]["images"]) for r in requests],[1,1])
+        self.assertEqual(json.loads(requests[0]["messages"][1]["content"])["left_to_right"],["A","B","C"])
+
+    def test_baked_measurements_follow_each_render_in_both_orders(self):
+        run,passes=self.tie_case(tags=["detail","polish"])
+        for item,rough in zip(passes,[.47,.15],strict=True):
+            item["material"]["roughness"]=rough
+            item["baked_means"]=dict(roughness=rough,metalness=.982)
+        winner,requests=self.judge_tie(run,passes,["A","B"])
+        self.assertEqual(winner,2)
+        for request,order in zip(requests,[[2,1],[1,2]],strict=True):
+            user=json.loads(request["messages"][1]["content"])
+            self.assertEqual(user["rendered_map_means"],{
+                letter:passes[i-1]["baked_means"] for letter,i in zip("AB",order,strict=True)})
+        self.assertEqual([t["render_order"] for t in run.report["turns"]],[[2,1],[1,2]])
 
     def test_tie_cannot_restore_a_disqualified_candidate(self):
         run,passes = self.tie_case(3)
@@ -1104,22 +1282,22 @@ class StudioTests(unittest.TestCase):
         run.report["workflow_version"] = 3
         self.assertEqual(self.judge_tie(run,passes,[]),(1,[]))
 
-    def test_roughness_tie_uses_baked_maps_without_model_calls(self):
+    def test_roughness_does_not_decide_for_the_judge(self):
         run,passes = self.tie_case(tags=["polish"])
         for i,value in enumerate([76,61]):
             folder = self.root/f"pass-{i}"/"maps"
             folder.mkdir(parents=True)
             Image.new("L",(64,64),value).save(folder/"roughness.png")
-        self.assertEqual(self.judge_tie(run,passes,[]),(2,[]))
-        self.assertEqual(run.report["tie_break"]["result"],"polish")
+        self.assertEqual(self.judge_tie(run,passes,["B","A"])[0],1)
+        self.assertEqual(run.report["tie_break"]["result"],"confirmed")
         run.report["guidance"]["intents"] = ["matte"]
-        self.assertEqual(self.judge_tie(run,passes,[]),(1,[]))
-        self.assertEqual(run.report["tie_break"]["result"],"matte")
+        self.assertEqual(self.judge_tie(run,passes,["A","B"])[0],2)
+        self.assertEqual(run.report["tie_break"]["result"],"confirmed")
         passes[1]["material"]["metalness"] = .84
         self.assertEqual(self.judge_tie(run,passes,["tie"])[0],1)
         self.assertEqual(run.report["tie_break"]["result"],"inconclusive")
 
-    def test_detail_tie_and_flat_source(self):
+    def test_detail_similarity_cannot_override_the_requested_change(self):
         run,passes = self.tie_case(tags=["detail","polish"])
         rng = np.random.default_rng(17)
         def texture():
@@ -1131,11 +1309,81 @@ class StudioTests(unittest.TestCase):
             Image.new("L",(128,128),70).save(folder/"maps"/"roughness.png")
             im.save(folder/"preview.png")
         before.save(self.root/"pass-0"/"before.png")
-        self.assertEqual(self.judge_tie(run,passes,[]),(2,[]))
-        self.assertEqual(run.report["tie_break"]["result"],"detail")
+        self.assertEqual(self.judge_tie(run,passes,["B","A"])[0],1)
+        self.assertEqual(run.report["tie_break"]["result"],"confirmed")
         Image.new("L",(128,128),127).save(self.root/"pass-0"/"before.png")
         self.assertEqual(self.judge_tie(run,passes,["tie"])[0],1)
         self.assertEqual(run.report["tie_break"]["result"],"inconclusive")
+
+    def test_split_votes_use_adherence_and_identical_images_do_not_invent_a_vote(self):
+        run,passes=self.tie_case()
+        passes[0]["scores"]={"adherence":3}
+        passes[1]["scores"]={"adherence":4}
+        self.assertEqual(self.judge_tie(run,passes,["A","A"])[0],2)
+        self.assertEqual(run.report["tie_break"]["fallback"],"adherence")
+        for item in passes:
+            Image.new("L",(80,80),118).save(run.path/item["render"])
+        self.assertEqual(self.judge_tie(run,passes,[]),(2,[]))
+        self.assertEqual(run.report["tie_break"]["result"],"identical")
+
+    def test_door_tie_adds_a_midpoint_and_scores_all_three_together(self):
+        run,_=self.tie_case(tags=["detail","polish"])
+        self.p.mode="B4"
+        run.report.update(revisions=0,initial=self.p.surface.model_dump())
+        start=ps.Surface.values([.47,.98,1.1,1.2,.12,.35,.2])
+        gloss=start.model_copy(update={"roughness":.15})
+        def model(endpoint,payload):
+            renders=json.loads(payload["messages"][1]["content"].splitlines()[0])["renders"]
+            rows=[]
+            for letter,entry in renders.items():
+                n=5 if entry["controls"]["roughness"]==.31 else 3
+                rows.append(dict(candidate=letter,metalness_percent=98,evidence="Reflections on panels.",
+                                 adherence=n,plausibility=4,detail=4))
+            return self.model_response(dict(scores=rows,observation="Compared the panels."))
+        with patch.object(engine,"decision",side_effect=[(gloss,"gloss","apply_material"),
+                 (gloss,"enough","accept_preview")]),patch.object(engine,"bake"), \
+             patch.object(engine,"render") as renderer,patch.object(advisor,"api",side_effect=model), \
+             patch.object(advisor,"await_unload"),patch.object(advisor,"encode_image",return_value="test"):
+            mat,_=engine.review(run,self.p,start,"initial")
+        self.assertEqual(renderer.call_count,3)
+        self.assertEqual(mat,start.model_copy(update={"roughness":.31}))
+        self.assertEqual(run.report["selected_pass"],3)
+        self.assertEqual(run.report["preview"],"pass-2/comparison.png")
+        self.assertEqual(run.report["revisions"],2)
+        self.assertEqual(run.report["roughness_trial"]["points"],14)
+        self.assertEqual(run.report["roughness_trial"]["status"],"scored")
+        self.assertEqual([item["points"] for item in run.report["passes"]],[14,14,18])
+        self.assertEqual([t["phase"] for t in run.report["turns"]],
+                         ["compare","compare_rotated","compare_midpoint","compare_midpoint_rotated"])
+        self.assertEqual(token_usage(run.report)["qwen_calls"],4)
+
+    def test_midpoint_requires_a_controlled_eligible_tie_and_a_spare_render(self):
+        with patch.object(engine,"render_candidate") as renderer:
+            for case in ["full","single","clear","multiple","locked","manual","close","partial","unscored"]:
+                run,passes=self.tie_case({"full":3,"single":1}.get(case,2))
+                if case=="clear": passes[1]["points"]=18
+                if case=="multiple": passes[1]["material"]["metalness"]=.5
+                if case=="locked": run.report["locked"]={"roughness":.3}
+                if case=="manual": run.report["guidance"]["bounds"]["roughness"]=dict(min=.3,max=.3,reason="Edit")
+                if case=="close": passes[1]["material"]["roughness"]=.3001
+                if case=="partial": run.report["comparison_warning"]="Only one order"
+                if case=="unscored": passes[1].pop("points")
+                engine.try_midpoint(run,self.p,passes)
+                self.assertNotIn("roughness_trial",run.report,case)
+            renderer.assert_not_called()
+
+    def test_failed_midpoint_preserves_the_original_tie(self):
+        for kind in ("render_failed","scoring_failed"):
+            run,passes=self.tie_case()
+            run.report["comparison_note"]="first comparison"
+            with patch.object(engine,"bake"),patch.object(engine,"render",
+                    side_effect=RuntimeError("Blender") if kind=="render_failed" else None), \
+                 patch.object(engine,"compare",side_effect=TimeoutError("offline")):
+                engine.try_midpoint(run,self.p,passes)
+            self.assertEqual(run.report["roughness_trial"]["status"],kind)
+            self.assertEqual(run.report["comparison_note"],"first comparison")
+            self.assertEqual([x["points"] for x in engine.finalists(passes,run.report)],[19,19])
+            self.assertEqual(self.judge_tie(run,passes,["A","B"])[0],2)
 
     def test_usage(self):
         counts=token_usage(dict(rag=True,embedding_input_tokens=11,turns=[
@@ -1207,7 +1455,7 @@ class StudioTests(unittest.TestCase):
             return list(csv.DictReader(stream))
 
     def test_csv_usage_groups_jobs_and_keeps_call_detail(self):
-        from usage import write_report
+        from usage import write_report, save_all_runs
         name='A long, "quoted" filename · 素材.png'
         info=dict(method="B4",project_id="abc",project="Walnut",input_file=name,
                   status="complete",cached=True,rag=True,embedding_input_tokens=17,
@@ -1239,6 +1487,36 @@ class StudioTests(unittest.TestCase):
         self.assertEqual((calls[1]["phase"],calls[1]["attempt"],calls[1]["qwen_total_tokens"]),
                          ("tie_break","2","13"))
         self.assertEqual(calls[-1]["qwen_total_tokens"],"")
+        saved=self.root/"all projects.csv"
+        self.assertEqual(save_all_runs(saved,engine.JOBS),4)
+        self.assertEqual(self.csv_rows(saved),runs)
+        self.assertTrue(runs[0]["recorded_at"])
+
+    def test_download_matches_individual_run_usage_without_touching_summary(self):
+        from usage import save_all_runs
+        summary=engine.JOBS.parent/"tokens.csv"
+        summary.write_bytes(b"existing summary")
+        destination=self.root/"my report.csv"
+        destination.write_bytes(b"previous report")
+        with self.assertRaisesRegex(ValueError,"No saved runs"):
+            save_all_runs(destination,engine.JOBS)
+        self.assertEqual(destination.read_bytes(),b"previous report")
+        for name,method,count in [("first","B1",200),("second","B4",440)]:
+            folder=engine.JOBS/name
+            folder.mkdir(parents=True)
+            dump(folder/"metrics.json",dict(project_id=self.p.id,project=self.p.name,method=method,
+                 status="complete",cached=True,rag=method=="B4",embedding_input_tokens=18,
+                 turns=[dict(phase="plan",input_tokens=count,output_tokens=16)]))
+        self.assertEqual(save_all_runs(destination,engine.JOBS),2)
+        self.assertEqual(summary.read_bytes(),b"existing summary")
+        data=self.csv_rows(destination)
+        self.assertEqual([row["qwen_total_tokens"] for row in data],["216","456"])
+        current={r["id"]:r["token_usage"] for r in engine.recent(self.p.id)}
+        for row in data:
+            usage=current[row["run_id"]]
+            self.assertEqual(int(row["qwen_total_tokens"]),usage["total_tokens"])
+            self.assertEqual(int(row["nomic_input_tokens"]),usage["embedding_input_tokens"])
+            self.assertEqual(int(row["chord_clip_input_tokens"]),usage["chord_input_tokens"])
 
     def test_csv_automatic_run_and_locked_summary(self):
         info=self.run_ai("B2")
@@ -1264,8 +1542,26 @@ class StudioTests(unittest.TestCase):
         with patch.object(pipeline,"ensure_maps",return_value=self.p.raw),patch.object(pipeline,"export") as mock:
             path=pipeline.remaster(self.p.source,"matte finish","B0",self.root/"trial",42,lambda _:None)
         mock.assert_called_once()
-        self.assertEqual(load(path/"project.json")["stack"][0]["v"][0],.75)
+        self.assertEqual(load(path/"project.json")["stack"][0]["v"],ps.chord_surface(*ps.raw_means(self.p.raw)).array())
+        self.assertEqual(workflows.label(load(path/"metrics.json")),"B0 · CHORD only")
+        self.assertEqual(workflows.label({"method":"B0","workflow_version":7}),"B0 · Scripted preset")
         self.assertFalse(ps.PROJECTS.exists())
+
+    def test_study_and_editor_share_the_chord_start(self):
+        expected=ps.chord_surface(*ps.raw_means(self.p.raw))
+        with patch.object(pipeline,"ensure_maps",return_value=self.p.raw),patch.object(pipeline,"export"), \
+             patch.object(advisor,"ensure_models",return_value={}), \
+             patch.object(engine,"decision",return_value=(expected,"test","apply_material")) as plan:
+            path=pipeline.remaster(self.p.source,"Soften it","B1",self.root/"trial",42,lambda _:None)
+        self.assertEqual(plan.call_args.args[2],expected)
+        self.assertEqual(load(path/"metrics.json")["initial"],expected.model_dump())
+        self.assertEqual(load(path/"project.json")["stack"][0]["v"],expected.array())
+
+    def test_frozen_old_b0_still_uses_its_original_protocol(self):
+        with patch.object(pipeline,"ensure_maps",return_value=self.p.raw),patch.object(pipeline,"export"):
+            path=pipeline.remaster(self.p.source,"matte finish","B0",self.root/"old",42,lambda _:None,legacy_b0=True)
+        self.assertEqual(load(path/"project.json")["stack"][0]["v"][0],.75)
+        self.assertEqual(workflows.label(load(path/"metrics.json")),"B0 · Scripted preset")
 
     def test_study_summary_keeps_blind_review_separate(self):
         folder=self.root/"study"

@@ -43,11 +43,12 @@
     <button data-to="presets" class="pick full"><span id="sx-preset">Polished marble</span><i data-i="next"></i></button>
    </div>
    <div class="group">
-    <div class="bt inputhead"><label for="sx-prompt"><strong>AI prompt</strong></label><span class="muted">Optional</span></div>
+    <div class="bt inputhead" id="sx-prompthead"><label for="sx-prompt"><strong>AI prompt</strong></label><span class="muted">Optional</span></div>
+    <h4 id="sx-chordhead" hidden>Texture baseline</h4>
     <textarea class="prompt" id="sx-prompt" maxlength="800" rows="4" placeholder="Describe a finish">Make it softer and more matte. Keep the fine veins visible.</textarea>
-    <select id="sx-method" class="full gap" aria-label="AI workflow" aria-describedby="sx-methodhint"></select>
+    <select id="sx-method" class="full gap" aria-label="Material workflow" aria-describedby="sx-methodhint"></select>
     <div class="muted hint" id="sx-methodhint"></div>
-    <button class="subtle gap full" id="sx-suggest"><i data-i="spark"></i>Suggest with AI</button>
+    <button class="subtle gap full" id="sx-suggest"><i data-i="spark"></i><span id="sx-actionlabel">Suggest with AI</span></button>
    </div>
   </aside>
   <section class="viewer" aria-label="Material preview">
@@ -105,7 +106,7 @@
   <div data-panel="runs">
    <div class="bt wrap lab-intro">
     <div><h3>Review a run</h3><div class="muted" id="sx-total"></div></div>
-    <div class="h run-tools"><select class="full" id="sx-runs" aria-label="Recorded run"></select><button id="sx-tokens" data-open="tokens" class="small" title="Open project token totals as a CSV file">Token report (CSV)</button></div>
+    <div class="h run-tools"><select class="full" id="sx-runs" aria-label="Recorded run"></select><button id="sx-tokens" class="small" title="Save token usage for all editor runs across all projects"><i data-i="download"></i>All runs (CSV)</button></div>
    </div>
    <div id="sx-noruns" class="box empty" hidden><i data-i="spark"></i><h3>No runs for this material yet</h3><p>Describe a finish in the editor and choose Suggest with AI. Come back here to compare renders and see which notes guided the edit.</p><button class="strong" data-to="edit">Open editor</button></div>
    <div id="sx-runbody" class="boxes">
@@ -243,14 +244,14 @@
 </div>
 <dialog id="sx-wait"><div class="h"><span class="spin"></span><h3 id="sx-busy">Working</h3></div><div class="muted gap" id="sx-elapsed"></div><div id="sx-gpu" class="muted gap">The local GPU processes one stage at a time.</div></dialog>
 <dialog id="sx-plan">
- <div class="bt wrap"><h3>Review the proposed edit</h3><span class="badge">Before applying</span></div>
+ <div class="bt wrap"><h3>Review the proposed edit</h3><span id="sx-planworkflow" class="badge"></span></div>
  <div id="sx-planrequest" class="quote"></div>
  <div class="pair">
   <label>Material type<select class="full gap" id="sx-kind"></select></label>
   <div><div class="muted">Detected finish</div><div class="gap" id="sx-intents"></div></div>
  </div>
  <div class="muted gap" id="sx-planwhy"></div><div class="muted gap" id="sx-warnings"></div>
- <table class="plan-table"><thead><tr><th>Property</th><th>Current</th><th>Proposed</th></tr></thead><tbody id="sx-targets"></tbody></table>
+ <table class="plan-table"><thead><tr><th>Property</th><th>CHORD start</th><th>Proposed</th></tr></thead><tbody id="sx-targets"></tbody></table>
  <div class="muted">You can change any unlocked value. Your edits stay fixed during review.</div>
  <details id="sx-plansources"><summary>Shader notes and examples <i data-i="down"></i></summary><div id="sx-planrefs"></div></details>
  <div class="end wrap"><button id="sx-planback">Cancel</button><button id="sx-replan" hidden>Update suggestion</button><button id="sx-proceed" class="strong">Apply and review</button></div>
@@ -270,7 +271,7 @@
   <div id="sx-passdetails"></div>
  </div>
  <button class="strong full" id="sx-usepass">Use these settings</button>
- <div class="muted gap">Keeps your current locks, geometry, light and map modes.</div>
+ <div class="muted gap" id="sx-passhint">Keeps your current locks, geometry, light and map modes.</div>
 </dialog>
 <dialog id="sx-result"><div class="bt wrap"><h3 id="sx-resulttitle"></h3><button id="sx-dismiss" class="small">Back to editor</button></div><img id="sx-render" alt="Matched Cycles comparison"><div class="gap" id="sx-choice"></div><div class="h wrap gap"><button data-open="scene" class="strong">Open in Blender</button><button data-open="result">Output folder</button><button id="sx-lablink">View in Lab</button></div></dialog>
 </body></html>

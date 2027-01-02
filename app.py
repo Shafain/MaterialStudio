@@ -15,7 +15,7 @@ if __name__ == "__main__":
     if local.exists() and Path(sys.executable).parent.resolve() != local.parent:
         raise SystemExit(subprocess.call([str(local), "-B", str(Path(__file__).resolve())]))
 
-from PySide6.QtCore import QObject, QUrl, Signal, Slot, Qt
+from PySide6.QtCore import QObject, QStandardPaths, QUrl, Signal, Slot, Qt
 from PySide6.QtGui import QIcon, QDesktopServices
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings, QWebEngineProfile
@@ -30,6 +30,7 @@ from engine import approve, job_path, run_job, recent, render_saved_preview
 from projects import (ROOT, DATA, JOBS, PRESETS, Project, new_project, payload, read_project,
                       set_mask, shelf, encoded)
 from runtime import blender_path, load
+from usage import save_all_runs
 
 INDEX = ROOT / "ui" / "index.html"
 
@@ -49,17 +50,25 @@ def reveal(path):
         raise OSError(f"No application could open {path.name}.")
 
 
+def token_destination(window):
+    directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+    dialog = QFileDialog(window, "Save token usage for all editor runs", directory, "CSV files (*.csv)")
+    dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+    dialog.setDefaultSuffix("csv")
+    dialog.selectFile("material-studio-token-runs.csv")
+    if not dialog.exec():
+        return None
+    path = Path(dialog.selectedFiles()[0])
+    if path.suffix.lower() != ".csv":
+        raise ValueError("Choose a filename ending in .csv.")
+    return path
+
+
 def open_result(p, target, job):
     local = {"examples":references.EXAMPLES, "study":ROOT/"evaluation", "recorded":ROOT/"results"}
     if target in local:
         local[target].mkdir(exist_ok=True,parents=True)
         reveal(local[target])
-        return
-    if target=="tokens":
-        from usage import write_report
-        if not JOBS.exists():
-            raise ValueError("Run an edit or export first.")
-        reveal(write_report(JOBS))
         return
     selected=ROOT/"demo" if target=="sample" else job_path(p.id, job)
     if target in ("scene","sample"):
@@ -234,7 +243,7 @@ class Bridge(QObject):
                 project=Project.model_validate(req["project"])
                 if self.current!=project.id:
                     raise ValueError("Reopen this project to refresh the session.")
-                if action!="renderSaved":
+                if action not in ("renderSaved","saveTokens"):
                     project.save()
             if action=="save":
                 return
@@ -243,6 +252,12 @@ class Bridge(QObject):
                 return
             self.action=action
             self.paused.clear()
+            if action=="saveTokens":
+                req["destination"]=token_destination(self.window)
+                if not req["destination"]:
+                    self.result.emit('{"cancelled":true}')
+                    return
+                self.progress.emit("Saving token usage for all runs")
             if action in ("upload","mask"):
                 label = "Import a texture" if action=="upload" else "Select metalness mask (white edits, black keeps original)"
                 file,_=QFileDialog.getOpenFileName(self.window,label,"",
@@ -262,6 +277,12 @@ class Bridge(QObject):
     def work(self, req, p):
         action=req["action"]
         try:
+            if action=="saveTokens":
+                path=req["destination"]
+                count=save_all_runs(path,JOBS)
+                self.busy=False
+                self.result.emit(json.dumps({"action":action,"count":count,"filename":path.name}))
+                return
             self.preview.stop(wait=True)
             saved=None
             job=None

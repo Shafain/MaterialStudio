@@ -16,7 +16,7 @@ Material Studio turns a single color texture into an editable material. The user
 |---|---|
 | Local inference | Ubisoft CHORD, Qwen3.5 4B, and Nomic Embed Text run on the laptop. Model weights stay fixed. |
 | Rendering | A fast editor preview, interactive Cycles updates, and editable Blender exports work on the RTX 4060 Laptop GPU. |
-| Engineering checks | 67 automated tests cover retrieval, tool validation, render identity, B4 ranking and ties, token accounting and other behavior. [Model checks](RAG.md#measuring-request-matching) use the actual local models. |
+| Engineering checks | Automated tests cover retrieval, tool validation, render identity, B4 ranking and ties, token accounting and other behavior. [Model checks](RAG.md#measuring-request-matching) use the actual local models. |
 | Completed study | 8 inputs × 5 workflows × 2 repetitions. All 80 scenes reopened in Blender and all 400 exported maps passed file checks. |
 | Open question | Which workflow produces the most convincing material for a person viewing it? No independent human scores have been collected in this snapshot. |
 
@@ -43,7 +43,7 @@ The project qualifies as **Option A** because the main deliverable is a usable L
 | Remove fine-tuning | Training scripts and the training UI were removed. Approved examples are retrieved at request time. A small example library can be inspected, corrected, or disabled without changing weights. |
 | Keep manual editing available | Users can work without a prompt, lock important properties, correct the proposed plan, restore a previous pass, and undo edits. |
 | Use matched Blender views | Comparing the same object under the same camera and lights makes changes in reflection and surface detail easier to judge. |
-| Separate the editor from the study | Interactive runs use the user's history and cached maps. Study trials use fresh estimates, frozen references, and no manual corrections. |
+| Use the same starting material | All workflows start from CHORD. The editor reuses cached maps. Study trials use fresh estimates, frozen references, and no manual corrections. |
 
 ## Demonstration
 
@@ -54,7 +54,7 @@ On the configured laptop, open `start.cmd` or open this folder in VS Code and pr
 3. Turn on **Live Cycles**. Wait for the OptiX timing and inspect the highlight at **Zoom 2×**. Turn it off to return to the immediate preview.
 4. Open **Chestnut leather**. Enter *Make the leather matte, not metallic. Set roughness to 75%.* Choose **Best visual result** and click **Suggest with AI**.
 5. Check that the plan recognizes leather, proposes roughness 0.75, and respects metalness 0. Change roughness to 0.73 to demonstrate a manual override. Click **Apply and review**. The review should preserve 0.73.
-6. In **Lab → Run details**, compare **Start**, **AI plan**, and **Result**. Open a pass to inspect its settings. Look at the retrieved notes, corrections, and measured token counts.
+6. In **Lab → Run details**, compare **CHORD start**, **AI plan**, and **Result**. Open a pass to inspect its settings. Look at the retrieved notes, corrections, and measured token counts.
 7. Choose **Export → Generate export → Open in Blender**. Switch between **Original**, **Both**, and **Edited**. Orbit the object to see the reflections move.
 8. In **Lab → Study**, compare workflow timing and token use. The supplied results can be viewed immediately. **Start study** launches a new experiment.
 
@@ -74,7 +74,7 @@ For a demonstration with no model calls, use the three included samples and thei
 | Estimate maps for a new input image | A separate local CHORD checkout, its CUDA Python environment, and cached model files |
 | Ask for B1 or ALL suggestions on a prepared texture | Ollama and `qwen3.5:4b` |
 | Choose relevant shader notes or examples | Ollama with `qwen3.5:4b`, `nomic-embed-text:latest` and the desktop FAISS dependency |
-| Use Live Cycles, the ALL comparison, B3/B4 review, render a new reference, or create a new Blender scene | Blender with an NVIDIA OptiX device |
+| Render a comparison in any workflow, use Live Cycles, render a new reference, or create a new Blender scene | Blender with an NVIDIA OptiX device |
 | Reproduce the full study | All components above and the eight files referenced by [tasks.json](tasks.json) in the CHORD examples directory |
 
 ### Desktop environment
@@ -148,7 +148,7 @@ The table follows the order used by the Python `Surface` model, project history 
 
 **History.** The editor autosaves locally. Use **Ctrl+Z**, **Ctrl+Y**, or **History**. Up to 60 parameter versions are kept, including the starting version. Editing from an older version replaces the redo branch. Light, shape, locks, map modes, and mask are project-wide. Lock icons protect a setting from presets, AI suggestions, and restored passes. The user can still move its slider.
 
-**Plan approval.** The prompt is optional for manual work. When you ask the AI, the editor displays the material type, recognized finish, current and proposed controls, warnings, and retrieved sources. Change the material category or deselect an irrelevant example and choose **Update suggestion**. This requests a fresh plan and resets unsaved number edits in that plan. Deselecting a reference here affects only this request. Edit numbers after replanning. **Apply settings** or **Apply and review** accepts the plan. **Cancel** leaves the material unchanged and preserves the recorded inference cost. **Restore suggestion** returns to the accepted AI result after later slider edits.
+**Plan approval.** The prompt is optional for manual work and unused by CHORD only. When you ask the AI, the editor displays the material type, recognized finish, current and proposed controls, warnings, and retrieved sources. Change the material category or deselect an irrelevant example and choose **Update suggestion**. This requests a fresh plan and resets unsaved number edits in that plan. Deselecting a reference here affects only this request. Edit numbers after replanning. **Apply and render** or **Apply and review** accepts the plan. **Cancel** leaves the material unchanged and preserves the recorded inference cost. **Restore suggestion** returns to the accepted AI result after later slider edits.
 
 ## AI pipeline
 
@@ -245,38 +245,48 @@ The visual workflows render the first validated proposal using Blender Cycles. Q
 
 | Code | Workflow | Behavior |
 |---|---|---|
-| B0 | Scripted preset | Study only. Applies fixed prompt rules to CHORD estimates without a language model. |
+| B0 | CHORD only | Uses the four CHORD maps and renders once. No prompt processing, Qwen, retrieval or visual review. |
 | B1 | Qwen single pass | One vision-guided plan without retrieval or visual review. |
 | B2 | RAG single pass | Two Qwen reference selection steps followed by one vision-guided material proposal. |
 | B3 | Visual review | B2 plus up to two revisions. Keeps the last distinct pass. |
-| B4 | Best visual result | Default. Among eligible renders, the highest average Qwen visual score wins. Finish checks break ties. |
+| B4 | Best visual result | Default. Qwen compares eligible renders against the prompt and can test an intermediate roughness when two renders tie. |
 | ALL | All shader notes | Qwen uses the full guide without embeddings or saved examples. The editor renders one Cycles comparison after approval. |
 
-In **All shader notes**, choose **Apply and render** to compare the original texture and approved edit under the same camera and light. Open **Lab → Run details → Inspect rendered material** for the edited view and its settings. The comparison adds rendering time and zero model tokens. Qwen does not score or revise it. Study trials already render a final export and skip this extra editor step.
+Choose **CHORD only → Render CHORD only** for an image-only baseline. The editor uses cached CHORD maps when available. The baseline keeps the source base color, normal, roughness and metalness maps at the requested resolution. Roughness and metalness values shown are spatial means. Normal strength and brightness are 1. Added height and clear coat are 0, so coat roughness has no effect. The standard five-map export uses a flat height channel for this baseline. No Qwen or embedding model is contacted. A fresh CHORD estimate can still count its own CLIP label tokens.
 
-For an older ALL run or an interrupted preview, choose **Render saved settings** in Lab. Studio uses the recorded material, shape, light and map modes with the matching source and cached maps. The comparison and separate timing record go into the run’s `saved-preview/` folder. The original measurements and editor history stay intact.
+B0 renders separately from the current edit, locks and masks. To use its settings for an export, open **Lab → Run details → Inspect rendered material → Use CHORD maps**. This switches to textured roughness and metalness and honors locked values. Unlock the sliders for an exact baseline.
+
+In **B1, B2 and All shader notes**, choose **Apply and render** to see a Cycles comparison in the result popup and in Lab. This adds rendering time and zero extra model tokens. Qwen does not score or revise the image. Study trials already render a final export and skip this extra editor step.
+
+For a missing single-pass image, choose **Render saved settings** in Lab. Studio uses the recorded material, shape, light and map modes with the matching source and cached maps. The comparison and separate timing record go into the run’s `saved-preview/` folder. The original measurements and editor history stay intact.
+
+**Automatic CHORD start (workflow 10).** Every new B0, B1, B2, B3, B4 and ALL run starts from the texture's original CHORD maps. Roughness and metalness come from the map averages. Normal strength and brightness start at 1, height and clear coat at 0, and inactive coat roughness at 0.2. For example, if B4 selects roughness 0.25 for a texture whose estimated mean is 0.47, B1 starts at 0.47. You can run the methods in any order without resetting the editor or running B0 first.
+
+The first plan and any replan use the same baseline. Relative instructions such as “increase roughness by 10%” refer to that baseline. Explicit locks constrain the proposed and applied values separately. Within a run, B3 and B4 still review their latest render. Applying a result adds a history entry, cancelling keeps the current edit, and exporting uses the active editor values.
+
+**Fair comparisons.** Keep the prompt, geometry, lighting, map modes and reference library fixed. For an unconstrained comparison, unlock the sliders and accept each automatic plan unchanged. New logs store `start_source` as `chord` and the seven starting controls in `initial`. Earlier editor runs keep their recorded **Start** values. A single door can illustrate workflow differences but cannot establish a general winner.
 
 **B4 selection order**
 
 1. Exclude passes that violate a lock, a confirmed manual edit or a required range. A verified exposure request also rules out an opposite metalness endpoint when a compatible pass exists. This guard uses the baked map mean at 8-bit precision. It applies to exposed metal versus effectively zero and opaque covering versus fully metallic. It skips custom masks, mixed coverage and explicit user overrides.
 2. Select the highest average Qwen visual score among eligible renders. Each assessment rates request adherence, physical plausibility and texture detail from 1 to 5. The total is `2 × adherence + plausibility + detail`, up to 20 points. With multiple renders, Qwen scores the same candidates twice, moving every image and keeping the seed fixed. Each component is averaged across the two orders. Half points are possible. If only the first comparison succeeds, Lab shows a warning and uses that assessment.
-3. If the top scores are equal, prefer the pass meeting more finish checks. These checks use slider thresholds for effects such as sharp highlights and retained detail.
-4. Only tied leaders get another check. When just roughness differs and the prompt asks to keep detail, B4 compares texture structure with the original Cycles view. If the pattern match is close, a request for polished or matte shading can be resolved using the actual mean roughness of the baked maps.
-5. For an unresolved tie, Qwen sees the original texture and anonymous render options without pass numbers, scores or slider values. It can decline to choose. B4 accepts a preference only if the same render wins again when every image changes position with the same seed. If evidence is inconclusive, the earlier tied pass is retained. If scoring fails, the app falls back to finish checks and pass order.
+3. In workflow 9, if two eligible renders tie after both scoring orders and differ only in roughness, B4 uses the remaining render slot to test the midpoint. The value must respect locks and required ranges and be distinct at 8-bit precision. For example, 0.15 and 0.47 give a third candidate at 0.31. All other settings stay fixed. The midpoint is a calculated candidate. Qwen decides how well it works by comparing all three finishes afresh. The first round stays in the run record. If the extra render or its scoring fails, the original pair keeps its scores.
+4. If the leading scores still tie, Qwen compares those renders side by side against the requested change. The image has anonymous letters above each render. When available, the baked roughness and metalness averages travel with the letters. Qwen sees no pass numbers, earlier scores or slider checks. The same render must win in two different positions with the same seed. A model response of “tie” or identical images can end the comparison early.
+5. If there is no confirmed preference, the highest averaged request-adherence score among the tied leaders wins. An exact tie keeps the earliest of those passes and Lab explains the fallback. Finish checks are slider diagnostics used for selection only when visual scoring is unavailable. Similarity to the original image no longer decides a tie. New highlights can change the shading of a preserved pattern.
 
 For example, if all three passes meet the user's constraints and score 14, 20 and 8, Pass 2 wins even when Pass 3 meets more finish checks.
 
-Each candidate has a letter linked to its rendered image, actual control values, baked roughness and metalness averages, and prior review feedback when available. The source texture comes last and is excluded from scoring. For each letter Qwen must echo the measured metalness as a whole percentage. The app checks the labels and values and requests one correction for a mismatch or a contradictory adherence judgment. The app records the raw ratings and explanations for both orders. The CSV phases are `verify_surface` when needed, `compare` and `compare_rotated`. Extra calls increase local inference time and tokens. The render limit remains three.
+In the scoring rounds, each letter links a render to its control values and baked map averages. The source texture comes last and is excluded from scoring. The first round can include review feedback. The midpoint round omits prior feedback so every candidate receives the same context. For each letter Qwen must echo the measured metalness as a whole percentage. The app checks the labels and values and requests one correction for a mismatch or a contradictory adherence judgment. The CSV records `compare` and `compare_rotated`, plus `compare_midpoint`, `compare_midpoint_rotated` and `tie_break` when needed. These calls and retries count toward local tokens and elapsed time. The limit remains three renders, including the midpoint.
 
-In **Lab → Run details → Cycles passes**, open a pass and expand **Qwen visual score** to inspect the three ratings. For unresolved ties, expand **How the tie was checked** for the measurements or both image orders and judgments. A tie adds up to two visual judgments, each with the usual single repair attempt for an invalid reply. Their tokens and time are included in the run totals. A single valid render or a clear winner needs no extra call. Lab flags interrupted reviews separately.
-
-The image comparison is a heuristic for the studio's aligned previews. It measures normalized correlation of local grayscale detail at the center of the subject in two windows, 40% and 56% of the shorter image side. Both must favor the same render by at least 0.01. Flat areas, missing measurements or conflicting evidence defer to visual judgment. For directional roughness requests, a difference under 0.01 is inconclusive. The benefit is capped at 0.12 for polish and 0.90 for matte using the shader notes. These checks select an existing render and never rewrite its sliders.
+In **Lab → Run details → Cycles passes**, read **Why Pass … was selected**. The cards show the final scores. Expand **Qwen assessment** to compare the first and final rounds, or **How the tie was checked** to see each direct vote. Open any pass for the component scores and **Use these settings**. Your locks stay in effect. The plan and result dialogs show the workflow name so you can distinguish **B2 · RAG single pass** from **ALL · All shader notes** before recording a trial. Old runs keep their original measurements and selections.
 
 These scores are internal selection signals. Independent human evaluation is still required to assess visual quality.
 
 **Older projects.** [Workflow 7](workflows.py) introduced surface verification and two-order scoring. Version 6 gave Qwen visual scores priority over finish checks. Older records retain their original scores and selection. For pre-6 B4 runs, Lab can offer **Inspect Pass** when the saved ratings identify a different unique winner under the score-first rule. Choose **Use these settings** to create an undoable edit with the current locks. Start a new B4 run to get a fresh assessment.
 
-Version 5 introduced model-selected references. Version 4 introduced the extra B4 tie checks. The bundled study used version 3 and its results are unchanged. Start a new study to measure version 7. A historical B2 record without a workflow version represented the earlier full review. The UI labels it accordingly and migrates that editor mode to B4.
+Version 5 introduced model-selected references. Version 4 introduced the extra B4 tie checks. A historical B2 record without a workflow version represented the earlier full review. The UI labels it accordingly and migrates that editor mode to B4.
+
+**Workflow 8** adds editor comparisons for B1 and B2 and introduces CHORD-only B0 for the editor and new studies. The bundled version 3 results used a scripted B0 preset. Frozen earlier study plans keep that preset when resumed. Keep those scores separate from the new CHORD-only baseline.
 
 ## Rendering
 
@@ -317,27 +327,29 @@ Lab separates three kinds of evidence that serve different purposes.
 
 ### Run details
 
-Choose a saved operation to see what the system did for that project. For an AI run, inspect **Start**, **AI plan**, **Result**, manual changes, constraints, retrieved notes, and render passes. Click a pass to inspect the controls. **Use these settings** creates a new undoable version while respecting the current locks. You can open the output folder or raw metrics for further inspection.
+Choose a saved operation to see what the system did for that project. For an AI run, inspect **CHORD start**, **AI plan**, **Result**, manual changes, constraints, retrieved notes, and render passes. Click a pass to inspect the controls. **Use these settings** creates a new undoable version while respecting the current locks. You can open the output folder or raw metrics for further inspection.
 
 ### Token usage in CSV
 
-Open **Lab → Run details → Token report (CSV)** to refresh the report and open `data/tokens.csv` in your default spreadsheet app. Each row gives the totals for one source filename and project ID. To find your project's Qwen usage, filter by `project_name` and read `qwen_total_tokens`.
+The footer and **Lab → Run details** show Qwen, Nomic and CHORD usage for one run. The latest run appears when you open a project. Selecting an earlier run updates both displays. The completion popup shows the counts for the new run.
+
+Choose **Lab → Run details → All runs (CSV)** to save a report anywhere on your computer. It includes one row per saved editor run across all projects. Match the local time in `recorded_at` and the workflow to the Lab dropdown, or filter by `project_id` and `run_id`. The export reads the original logs without rerunning any models. Separate benchmark trials stay in the Study reports.
 
 | File | One row represents | What to look for |
 |---|---|---|
 | `data/tokens.csv` | A project and source file | Run count, Qwen calls, input, output and total tokens, Nomic input and CHORD CLIP input |
-| `data/token_runs.csv` | A saved operation | Run ID, status, workflow, version and token counts |
+| `data/token_runs.csv` | A saved operation | Run ID, local recording time, status, workflow, version and token counts |
 | `data/token_calls.csv` | A Qwen call | Run ID, phase, attempt, input, output and total tokens, including retries and B4 tie checks |
 
 The tables describe the same activity at different levels. Sum a column in just one table to avoid counting the same tokens twice. Qwen totals include input and output from Ollama. Nomic search tokens and CHORD labels have separate columns. Blender contributes no model tokens. The reports measure usage on local hardware and exclude electricity and hardware costs.
 
 **Reading the counts.** A blank means a count is unavailable. If any run is missing a count, that project total stays blank for the affected column. Cached CHORD maps add zero new tokens. The `chord_token_source` column distinguishes measured, reconstructed, cached and unavailable counts. Project totals are marked `reconstructed` if any included count was reconstructed, unless a count is unavailable.
 
-**Refreshing the files.** Studio refreshes the CSVs after each editor job and saves a one-row `tokens.csv` in that job's folder. Failed and cancelled jobs retain their recorded usage. Active jobs are skipped. Unreadable logs are flagged in the runs table and excluded from totals. To rebuild the reports from saved logs without running any models, run `.\.venv\Scripts\python.exe usage.py` in the project folder. If Excel has a report locked, close it and click **Token report (CSV)** again.
+**Refreshing the files.** Studio refreshes the CSVs after each editor job and saves a one-row `tokens.csv` in that job's folder. Failed and cancelled jobs retain their recorded usage. Active jobs are skipped. Unreadable logs are flagged in the runs table and excluded from totals. To rebuild the reports from saved logs without running any models, run `.\.venv\Scripts\python.exe usage.py` in the project folder. If Excel has a report locked, **All runs (CSV)** can still save a fresh copy under a different filename.
 
 **CHORD token chart.** Open **Lab → Run details → Performance**. For each fresh extraction, [extract.py](extract.py) counts the CLIP attention mask for three built-in labels. The stock model uses 4 tokens for base color, 3 for normal and 6 for roughness and metalness together. That makes 13 input tokens including start and end markers. The encoder pads each label to 77 positions. Padding, pixels and your English edit request are excluded. This count describes the labels only. Use CHORD time and GPU memory to compare extraction workloads.
 
-Cached edits consume zero new CHORD tokens. Their chart shows the fresh extraction profile for reference. For historical jobs that recorded the matching model and tokenizer revisions, the app reconstructs the count using the stock labels and marks it as estimated. A dash indicates missing data. The raw logs from these earlier runs stay unchanged.
+Cached edits display zero CHORD tokens and a cache message. For historical extractions that recorded the matching model and tokenizer revisions, the app reconstructs the count using the stock labels and marks it as estimated. A dash indicates missing data. The raw logs from these earlier runs stay unchanged.
 
 A zero for a skipped language step is meaningful. A dash or `n/a` means the telemetry was unavailable. An editor project can reuse cached CHORD maps. For a fair fresh-processing comparison, use the study data.
 
@@ -412,7 +424,7 @@ Use PowerShell from the folder containing `app.py`. The tests use isolated tempo
 & .\.venv\Scripts\python.exe -B -m unittest -v
 ```
 
-To test popup behavior in a hidden desktop window, run `& .\.venv\Scripts\python.exe -B check_dialogs.py`. This checks the pass viewer at two sizes and checks all six dialog backdrops. It uses a temporary sample project and leaves your runs untouched.
+To test popup behavior in a hidden desktop window, run `& .\.venv\Scripts\python.exe -B check_dialogs.py`. This checks the pass viewer at two sizes, the B4 midpoint explanation, all six dialog backdrops, and the B2 and ALL labels from the editor through Lab. It uses a temporary sample project with simulated model and render results and leaves your runs untouched.
 
 For actual Qwen and Nomic inference on the three agents’ requests, run the following checks. The [RAG guide](RAG.md#measuring-request-matching) explains the test criteria and limitations. The output files are separate from the supplied results.
 
@@ -480,7 +492,7 @@ To replace the shareable measurements after collecting new evidence, run `study_
 3. [projects.py](projects.py) owns `Project`, `Version`, `Surface`, project storage, map caching, and `bake`. [materials.py](materials.py) handles input normalization and height reconstruction. [extract.py](extract.py) is the separate CHORD process.
 4. [engine.py](engine.py) coordinates `run_job → suggest → decision → review → best_pass` as required by the workflow. Export uses `export → bake → render`. [workflows.py](workflows.py) defines workflow IDs. [guidance.py](guidance.py), [references.py](references.py), [rules.json](rules.json), and [advisor.py](advisor.py) handle request checks, retrieval, and model access.
 5. [ui/preview.js](ui/preview.js) draws the fast preview. [cycles_preview.py](cycles_preview.py) schedules interactive renders and drops obsolete requests. [cycles_worker.py](cycles_worker.py) runs inside Blender. [geometry.py](geometry.py), [render.py](render.py), [comparison.py](comparison.py), and [live.py](live.py) build the objects, shader, matched views, comparison image, and Blender controls.
-6. [runtime.py](runtime.py) handles model and renderer discovery, Windows process locks, subprocess logs, stage timers, token accounting, and GPU telemetry. [usage.py](usage.py) reports token totals by project.
+6. [runtime.py](runtime.py) handles model and renderer discovery, Windows process locks, subprocess logs, stage timers, token accounting, and GPU telemetry. [usage.py](usage.py) reports usage per project, run and Qwen call.
 7. [ui/lab.js](ui/lab.js) draws the study dashboard and blind rating interface. [pipeline.py](pipeline.py) runs an isolated trial. [benchmark.py](benchmark.py) manages plans, checkpoints, summaries, reviewer files, and aggregation. [study_report.py](study_report.py) and [check_scenes.py](check_scenes.py) verify the results. [test_studio.py](test_studio.py) contains the automated tests.
 
 ### Where state lives
@@ -529,7 +541,7 @@ The current system is ready for a course demonstration. A useful next step is to
 - In Live Cycles, change roughness and metalness. The edited render should change while the original stays fixed. Changing geometry should update both sides.
 - Open the rebuilt ZIP in a clean writable directory. Confirm **Lab → Study** shows the recorded results, then open the report and CSV without local projects or private study logs.
 
-The 67 automated tests are included in the project. The additional desktop and real GPU checks were performed separately on the development laptop. Screens from 920 × 640 through 1920 × 1080 were exercised. The clean-package check confirmed that the dashboard could display all 80 results without the private study directory.
+The automated tests are included in the project. The additional desktop and real GPU checks were performed separately on the development laptop. Screens from 920 × 640 through 1920 × 1080 were exercised. The clean-package check confirmed that the dashboard could display all 80 results without the private study directory.
 
 ### Short explanation for a teacher
 

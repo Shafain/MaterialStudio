@@ -8,7 +8,7 @@ const studyPanel=(()=>{
   B1:'Qwen reads your request and texture once.',
   B2:'Retrieval adds the most relevant shader notes and any matching examples.',
   B3:'Review lets Qwen inspect a render and revise it up to twice. It keeps the last pass.',
-  B4:'Best pass requires your constraints. From version 6, Qwen scores come first and finish checks break ties. Earlier versions prioritized finish checks.',
+  B4:'Best visual result respects your constraints. From version 9, Qwen compares tied finishes directly and can test an intermediate roughness. Versions 6–8 used finish checks for ties.',
   ALL:'All shader notes uses the full guide. The editor renders one comparison without AI visual review.'
  }
  const guides={
@@ -33,6 +33,7 @@ const studyPanel=(()=>{
  }
  function draw(data){
   const state=data.current||{},list=data.list||[],rows=Object.entries(data.results||{})
+  const rawB0=data.results?.B0?.workflow==='B0 · CHORD only'
   chosen=state.key||''
   const select=q('studyselect')
   if([...select.options].map(o=>o.value).join()!==list.map(r=>r.key).join()){
@@ -77,7 +78,7 @@ const studyPanel=(()=>{
    const line=text('div','','bar-row'),track=text('div','','track'),fill=text('span','','fill')
    const value=values[i],unit=k==='median_success_s'?' s':k==='highest_device_mib'?' MiB':isRating?' / 5':''
    fill.style.width=100*(value||0)/max+'%';track.append(fill)
-   line.append(text('div',id+' · '+label[id]),track,text('b',num(value)+(value==null?'':unit)));bars.append(line)
+   line.append(text('div',id+' · '+(id==='B0'&&rawB0?'CHORD only':label[id])),track,text('b',num(value)+(value==null?'':unit)));bars.append(line)
   }
   q('graphnote').textContent=isRating?'Each image counts once. A dash means it has no human ratings yet.':guides[k]
   if(k==='median_chord_tokens_per_success'){
@@ -87,7 +88,8 @@ const studyPanel=(()=>{
    if(missing)q('graphnote').textContent+=' Missing counts for '+missing+' exports are excluded.'
   }
   const explain=q('methodlist')
-  explain.replaceChildren(...rows.map(([id])=>text('p',id+' · '+descriptions[id],'muted')))
+  explain.replaceChildren(...rows.map(([id])=>text('p',id+' · '+(id==='B0'&&rawB0?
+   'CHORD uses only the input texture. The prompt is reserved for evaluation.':descriptions[id]),'muted')))
   table(q('study'),['Method','Planned','Valid','Failed','Pending','Rated'],rows.map(([id,r])=>[id,r.planned,r.valid_exports,r.failed,r.pending,h.methods?.[id]?.rated||0]))
   const more=q('study-stages')
   table(more,['Method','CHORD','Qwen','Cycles*','Review errors','OOM'],rows.map(([id,r])=>[id,

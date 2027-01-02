@@ -42,6 +42,8 @@ def plan(profile="full"):
             for method in PROFILES[profile]:
                 items.append(dict(task=i, file=path, request=request, method=method,texture=pixels,
                                   seed=42 + repeat, repetition=repeat + 1, sha256=digest))
+                if method=="B0":
+                    items[-1]["baseline"]="chord_only"
     random.Random(2026).shuffle(items)
     return items
 
@@ -130,8 +132,10 @@ def summarize(folder, *, publish=True):
             values=[r[name] for r in valid if r[name] is not None]
             return round(median(values),3) if values else None
         peak = [r["peak_device_mib"] for r in subset if r["peak_device_mib"] is not None]
+        pending_method=next(t for t in trials if t["method"]==method)
         result[method] = {
-            "workflow": subset[0]["workflow"] if subset else workflows.label({"method":method,"workflow_version":workflows.VERSION}),
+            "workflow": subset[0]["workflow"] if subset else workflows.label(dict(pending_method,
+                workflow_version=workflows.VERSION,baseline=pending_method.get("baseline","scripted"))),
             "planned":planned, "attempts":len(subset), "pending":planned-len(subset),
             "failed":len(subset)-len(valid), "valid_exports":len(valid),
             "valid_rate":len(valid)/len(subset) if subset else None,
@@ -374,6 +378,7 @@ def execute(progress=print, profile="full", resume=None, stop=None):
                 progress(f"Study · {index}/{len(trials)} · {trial['method']} · {trial['file']}")
                 try:
                     remaster(file,trial["request"],trial["method"],out=destination,seed=trial["seed"],
+                             legacy_b0=trial["method"]=="B0" and trial.get("baseline","scripted")=="scripted",
                              snapshot=snapshot,progress=lambda text:progress(f"{index}/{len(trials)} · {text}"))
                 except Exception as exc:
                     if not logs_for(folder,trial):
